@@ -1,7 +1,7 @@
 # Скилы ProCoins 2 — дизайн, прототип и процесс
 
 В каталоге `skills/` живёт всё «дизайнерское»: каноны M3, проектная дизайн-система, кликабельный
-HTML-прототип, процесс и вендоренные compose-скилы. Всё это вне `app/` — в APK не
+HTML-прототип и процесс. Всё это вне `app/` — в APK не
 попадает, код приложения не засоряет.
 
 Скилы автоматически подхватываются агентами: в корне проекта лежат симлинки
@@ -13,7 +13,7 @@ HTML-прототип, процесс и вендоренные compose-скил
 |---|---|
 | Новый экран или блок | `skills/design-workflow/SKILL.md` → `skills/m3-mobile-design/SKILL.md` → `skills/procoins-design-system/SKILL.md` |
 | Показать / поправить макет | `skills/procoins-html-mockup/prototype/index.html` + `skills/procoins-html-mockup/SKILL.md` |
-| Рендер @Preview и ревью | `skills/compose-preview/SKILL.md`, `skills/compose-design-review/SKILL.md` |
+| Рендер @Preview и ревью | `compose-preview`, `compose-design-review` (глобальные, `~/.agents/skills/`) |
 | Что болит и что дальше | `docs/m3-audit-2026-12-17.md` (текущее состояние, девиации, бэклог) |
 | Целевой процесс | `docs/m3-design-process-tobe.md` (конвейер 0–8, гейты, DoD) |
 | Правила проекта | `AGENTS.md` (особенно §5–6 и §15) |
@@ -27,7 +27,8 @@ HTML-прототип, процесс и вендоренные compose-скил
   каналы отрисовки, чек-лист; генератор схемы `scripts/make-scheme.mjs` (HCT),
   `scripts/fetch-icons.py`; демо-витрина `demo/demo.html`.
 - `procoins-design-system/` — проектная дизайн-система по коду: токены, `AppType`,
-  геометрия, компоненты `ui/components`, реестр осознанных девиаций D1′/D2/D3′/D4–D11, гейты.
+  геометрия, каркас и плавающий тулбар, компоненты `ui/components`, реестр осознанных
+  девиаций D1′/D2/D3′/D4–D11, гейты. Спецификация вынесена из `AGENTS.md` §5–§6.
 - `procoins-html-mockup/` — кликабельный прототип 1:1: `prototype/` (index.html,
   styles.css, app.js, icons-data.js, fonts/, assets/, preview.png, README) + скрипты
   снятия превью.
@@ -36,19 +37,13 @@ HTML-прототип, процесс и вендоренные compose-скил
 - `android-kotlin/` — локальный скил по Android/Kotlin (перенесён из `.dsh/skills/`).
 - `material-3/` — канон Material 3 и проектный overlay (перенесён из `.dsh/skills/`).
 
-### Вендоренные скилы compose-ai-tools (`skills/`)
+### Скилы compose-ai-tools (вне репозитория)
 
-`compose-catalog`, `compose-design-review`, `compose-preview`, `compose-ui-builder` —
-копии глобальных `~/.agents/skills/` (compose-ai-tools, github.com/yschimke/compose-ai-tools).
-Ими проводили исследование и ревью; в проекте лежат для переносимости. Автоподхват в проекте
-идёт через симлинки `.dsh/skills` и `.agents/skills`. Обновление: переустановить скилы
-compose-ai-tools и скопировать сюда заново.
-
-Примечание: вендоренный `compose-preview` ссылается на соседние скилы compose-ai-tools
-(`android-simulator`, `compose-preview-review`, `compose-preview-ci`), которых в
-глобальной установке не было и которые не копировались — часть ссылок в его references
-может не открываться. Наши скилы и документы ссылок не теряют; при необходимости
-доустановите соседние скилы из compose-ai-tools.
+`compose-catalog`, `compose-design-review`, `compose-preview`, `compose-ui-builder` ставятся
+глобально в `~/.agents/skills/` (compose-ai-tools, github.com/yschimke/compose-ai-tools) и
+подхватываются агентами оттуда. Раньше в `skills/` лежали их копии; они удалены, чтобы агент
+не видел каждый скил дважды и копии не расходились с оригиналом. На новой машине скилы
+ставятся вместе с compose-ai-tools.
 
 ## Что где ещё лежит
 

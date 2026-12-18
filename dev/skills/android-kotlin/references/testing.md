@@ -1,5 +1,10 @@
 # Testing an Android app
 
+ProCoins 2 tests are JUnit4 on the JVM (`app/src/test`). Compose UI tests use Robolectric
+and `createComposeRule()` from `androidx.compose.ui.test.junit4.v2` (`AGENTS.md` §14).
+Turbine is not a dependency — do not add it to match the sample; assert the `StateFlow`
+the way the neighbouring ViewModel test already does.
+
 The Android test pyramid is the normal one, with one twist: **instrumented tests are slow and
 flaky, so push everything you can onto the JVM.** A test that needs an emulator should be
 testing something only an emulator can answer (real rendering, real permissions, a real
@@ -7,7 +12,7 @@ database file, cross-process behavior).
 
 | Layer | Runs on | Tooling | What belongs here |
 |---|---|---|---|
-| Unit | JVM, ms | JUnit 4/5, `kotlinx-coroutines-test`, Turbine, fakes | ViewModel state machines, use cases, mappers, formatters, reducers |
+| Unit | JVM, ms | JUnit4, `kotlinx-coroutines-test`, fakes | ViewModel state machines, use cases, mappers, formatters |
 | Robolectric | JVM, ~100 ms | Robolectric + Android resources | Anything touching `Context`, `Resources`, `SharedPreferences`, Room in-memory DAO |
 | Compose UI | JVM (Robolectric) or device | `createComposeRule`, semantics | A screen renders the right thing and emits the right events |
 | Screenshot | JVM | Preview screenshot testing, Roborazzi, Paparazzi | Design-system components, visual regressions |
@@ -46,13 +51,13 @@ class OrdersViewModelTest {
     fun `emits Success when repository returns orders`() = runTest {
         repository.orders = listOf(Order(id = "1", title = "Coffee"))
 
-        val viewModel = OrdersViewModel(repository, StandardTestDispatcher(testScheduler))
+        val viewModel = OrdersViewModel(observeOrders = { flowOf(repository.orders) })
 
-        viewModel.uiState.test {
-            assertEquals(OrdersUiState.Loading, awaitItem())
-            assertEquals(OrdersUiState.Success(listOf(...)), awaitItem())
-            cancelAndIgnoreRemainingEvents()
-        }
+        advanceUntilIdle()
+        assertEquals(
+            OrdersUiState.Content(listOf(Order(id = "1", title = "Coffee"))),
+            viewModel.uiState.value,
+        )
     }
 }
 ```
@@ -61,22 +66,15 @@ Notes that prevent flaky tests:
 
 - `runTest` and the injected `StandardTestDispatcher(testScheduler)` must share one scheduler,
   otherwise `advanceUntilIdle()` does not drive the ViewModel.
-- `SharingStarted.WhileSubscribed` needs a collector before the flow starts producing — that
-  is exactly what Turbine's `test { }` provides.
+- Read `uiState.value` after `advanceUntilIdle()`. Turbine is not on the classpath; do not add
+  `app.cash.turbine:turbine` so a sample's `.test { }` compiles.
 - `backgroundScope` inside `runTest` is for collectors that never end; a bare `launch { }` that
   collects forever makes `runTest` hang.
 
 ## Flow assertions
 
-Use Turbine (`app.cash.turbine:turbine`) rather than collecting into a list:
-
-```kotlin
-viewModel.uiState.test {
-    assertIs<OrdersUiState.Loading>(awaitItem())
-    assertIs<OrdersUiState.Success>(awaitItem())
-    awaitComplete()
-}
-```
+Assert the current value. A cold flow that must be collected uses `backgroundScope` inside
+`runTest`, the same way the neighbouring test already does.
 
 ## Compose UI tests
 

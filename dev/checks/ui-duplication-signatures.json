@@ -1,0 +1,68 @@
+[
+  {
+    "id": "screen-shell-clone",
+    "kind": "fun",
+    "require": ["\\bScaffold\\s*\\(", "\\btopBar\\s*="],
+    "forbid": [],
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/components/AppScreenScaffold.kt": "IS the shared screen shell (Scaffold + topBar + snackbar + insets)"
+    },
+    "msg": "screen shell assembled by hand -> use AppScreenScaffold(title, onBack, snackbarHostState, content)"
+  },
+  {
+    "id": "tab-shell-clone",
+    "kind": "fun",
+    "require": [
+      "\\bScaffold\\s*\\(",
+      "\\bcontentWindowInsets\\s*=\\s*WindowInsets\\s*\\(\\s*0\\s*\\)",
+      "\\bconsumeWindowInsets\\s*\\("
+    ],
+    "forbid": [],
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/navigation/AppNav.kt": "IS the tab shell (MainScaffold: WindowInsets(0) + consumeWindowInsets + floating toolbar)"
+    },
+    "msg": "tab shell assembled by hand -> screens live inside MainScaffold, no own Scaffold"
+  },
+  {
+    "id": "ime-insets-inline",
+    "kind": "text",
+    "re": "inner\\.calculate(?:Top|Bottom)Padding\\(\\)\\s*\\+",
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/components/AppInsets.kt": "defines appContentPadding / tabContentPadding - the single place content insets are composed"
+    },
+    "msg": "content insets assembled by hand -> use appContentPadding(inner) / tabContentPadding(inner)"
+  },
+  {
+    "id": "labeled-field-clone",
+    "kind": "fun",
+    "require": ["\\bFieldLabel\\s*\\(", "\\bBasicTextField\\s*\\("],
+    "forbid": [],
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/components/AppFields.kt": "defines AppTextField / FieldLabel - the single label + slot pair"
+    },
+    "msg": "label + field pair assembled by hand -> use AppTextField(label, value, onValueChange)"
+  },
+  {
+    "id": "chip-row-clone",
+    "kind": "fun",
+    "require": ["\\bFilterChip\\s*\\("],
+    "forbid": [],
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/components/AppChipRow.kt": "defines AppChipRow - the single FilterChip row"
+    },
+    "msg": "FilterChip row assembled by hand -> use AppChipRow(options, selected, onSelected)"
+  },
+  {
+    "id": "search-field-clone",
+    "kind": "fun",
+    "require": [
+      "\\bIcons\\.(?:Filled|Outlined|Rounded|Sharp|TwoTone)\\.Search\\b",
+      "\\bBasicTextField\\s*\\("
+    ],
+    "forbid": [],
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/components/AppSearchField.kt": "defines AppSearchField - the single search pill (icon + BasicTextField)"
+    },
+    "msg": "search field assembled by hand -> use AppSearchField(value, onValueChange, placeholder)"
+  }
+]

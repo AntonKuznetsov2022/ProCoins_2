@@ -765,11 +765,7 @@ class TransactionFormViewModel(
                 kind = state.kind,
                 tagIds = state.selectedTagIds,
             )
-            when (result) {
-                is CheckoutSaveResult.Saved -> _uiEffect.emit(FormUiEffect.Close)
-                is CheckoutSaveResult.Invalid -> fail(result.reason.toUiText())
-                is CheckoutSaveResult.Failed -> fail(result.error.toUiText())
-            }
+            handleCheckoutResult(result)
         }
     }
 
@@ -803,11 +799,7 @@ class TransactionFormViewModel(
                 kind = state.kind,
                 tagIds = state.selectedTagIds,
             )
-            when (result) {
-                is CheckoutSaveResult.Saved -> _uiEffect.emit(FormUiEffect.Close)
-                is CheckoutSaveResult.Invalid -> fail(result.reason.toUiText())
-                is CheckoutSaveResult.Failed -> fail(result.error.toUiText())
-            }
+            handleCheckoutResult(result)
         }
     }
 
@@ -925,6 +917,15 @@ class TransactionFormViewModel(
             lines = state.lines.map { if (it.key == key) transform(it) else it },
             error = null,
         )
+    }
+
+    /** Исход сохранения покупки: закрыть форму или показать причину отказа. */
+    private suspend fun handleCheckoutResult(result: CheckoutSaveResult) {
+        when (result) {
+            is CheckoutSaveResult.Saved -> _uiEffect.emit(FormUiEffect.Close)
+            is CheckoutSaveResult.Invalid -> fail(result.reason.toUiText())
+            is CheckoutSaveResult.Failed -> fail(result.error.toUiText())
+        }
     }
 
     private fun fail(error: UiText) {

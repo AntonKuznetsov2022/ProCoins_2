@@ -1,0 +1,15 @@
+# Git хранит и отдаёт текст с LF. Без этого предупреждение git про CRLF
+# попадало в разбор checkChangeBudget. .bat — исключение для cmd.exe.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.jar binary
+*.apk binary
+*.so binary
+*.ttf binary
+*.otf binary

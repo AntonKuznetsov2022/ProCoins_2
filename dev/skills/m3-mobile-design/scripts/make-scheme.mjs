@@ -5,9 +5,10 @@
 // Два режима палитр (--palette):
 //   web (по умолчанию) — как веб-конструктор: primary = fromHueAndChroma(hue, 36),
 //     secondary = fromHueAndChroma(hue, 16), neutralVariant = fromHueAndChroma(hue, 8),
-//     tertiary/neutral = fromHct(сид). Именно этот режим воспроизводит Theme.kt ProCoins
-//     при входах: --primary '#005C55' --secondary '#4A6360' --tertiary '#005F29'
-//     --neutral '#F7F9FF' --variant tonalSpot --contrast 0.
+//     tertiary/neutral = fromHct(сид). Старый прогон teal
+//     (#005C55 / #4A6360 / #005F29 / #F7F9FF, tonalSpot) больше не совпадает с Theme.kt:
+//     текущая палитра «Пульс» собрана Fidelity и живёт только в ui/theme/Theme.kt.
+//     Режим web фиксирует хрому primary = 36 и сам «Пульс» не воспроизводит.
 //   hct — классика themeFromSourceColor: все палитры fromHct, secondary = primary.
 //
 // Использование:

@@ -34,15 +34,15 @@ Code / Codex / Copilot / DSH.
 2. Дизайн экрана: SKILL.md → references/ (компоненты, иконки, UX).
 3. Отрисовка: рендеры @Preview (compose-preview), каталог (compose-catalog),
    UI Builder, или HTML-прототип по паттерну procoins-html-mockup
-   (`dev/skills/procoins-html-mockup/⟧).
+   (`dev/skills/procoins-html-mockup/`).
 4. Приёмка: references/checklist.md + compose-design-review + compose-render check a11y.
 
 ## Проверка генератора
 
-Режим web с сидами ProCoins (#005C55 / #4A6360 / #005F29 / #F7F9FF, tonalSpot,
-contrast 0) воспроизводит все 48 ролей Theme.kt приложения с точностью ±1/255 на
-единичных ролях (округление сидов). Скрипт сравнения живёт в истории сессии;
-для проекта источник истины — его Theme.kt/tokens.
+Текущие сиды приложения — палитра «Пульс» (`Theme.kt`, AGENTS.md §6): primary `#FF692D`
+(Fidelity), secondary `#FFD7C4`, tertiary `#00A2C7`, error `#CE2C31`. Старый прогон
+`#005C55 / #4A6360 / #005F29 / #F7F9FF` (tonalSpot) к текущему `Theme.kt` не относится.
+Источник истины — `Theme.kt`, не пример команды генератора.
 
 ## Установка как скил
 

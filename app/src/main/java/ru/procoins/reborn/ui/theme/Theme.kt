@@ -1,6 +1,7 @@
 package ru.procoins.reborn.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -72,19 +73,7 @@ private val LightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFF7DDD5),
     surfaceContainerLow = Color(0xFFFFF1EC),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    primaryFixed = Color(0xFFFFDBCF),
-    primaryFixedDim = Color(0xFFFFB59B),
-    onPrimaryFixed = Color(0xFF380D00),
-    onPrimaryFixedVariant = Color(0xFF822800),
-    secondaryFixed = Color(0xFFFFDBCA),
-    secondaryFixedDim = Color(0xFFE6BEAB),
-    onSecondaryFixed = Color(0xFF2B160A),
-    onSecondaryFixedVariant = Color(0xFF5C4032),
-    tertiaryFixed = Color(0xFFC0E9FA),
-    tertiaryFixedDim = Color(0xFFA4CDDD),
-    onTertiaryFixed = Color(0xFF001F28),
-    onTertiaryFixedVariant = Color(0xFF234C5A),
-)
+).withFixedColors()
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFFFB59B),
@@ -123,6 +112,10 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF41312C),
     surfaceContainerLow = Color(0xFF261814),
     surfaceContainerLowest = Color(0xFF170B07),
+).withFixedColors()
+
+/** Fixed-роли одинаковы в обеих темах: это тона 90/80/10/30 собственных палитр. */
+private fun ColorScheme.withFixedColors(): ColorScheme = copy(
     primaryFixed = Color(0xFFFFDBCF),
     primaryFixedDim = Color(0xFFFFB59B),
     onPrimaryFixed = Color(0xFF380D00),

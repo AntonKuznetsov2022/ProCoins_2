@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "write|edit|apply_patch|str_replace_editor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR}/.dsh/hooks/flag-ui-duplication-on-edit.py",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR}/.dsh/hooks/flag-stop-quick-check.py",
+            "timeout": 240
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/theme/Type.kt
+// expect: none
+package ru.procoins.reborn.ui.theme
+
+private val Brand = Color(0xFFFF692D)
+
+val S1 = TextStyle(
+    fontFamily = FontFamily(Font(R.font.roboto_regular)),
+    fontWeight = FontWeight(500),
+    fontSize = 16.sp,
+)
+
+val Slot = MaterialTheme.typography.bodyLarge
+
+@Composable
+fun Preview() {
+    Text("Aa")
+}

@@ -28,9 +28,12 @@ scripts/make-scheme.mjs (совпадает с полями ColorScheme Compose)
 
 ### Генерация схемы
 
-    node scripts/make-scheme.mjs --primary '#005C55' --secondary '#4A6360' \
-         --tertiary '#005F29' --neutral '#F7F9FF' --variant tonalSpot \
+    node scripts/make-scheme.mjs --primary '#6750A4' --secondary '#625B71' \
+         --tertiary '#7D5260' --neutral '#FFFFFF' --variant tonalSpot \
          --contrast 0 --palette web --out ./myapp
+    # Учебный вызов, не схема ProCoins. Режим web фиксирует хрому primary = 36
+    # и палитру «Пульс» не строит. Готовые роли — ui/theme/Theme.kt.
+    # Прежние teal-сиды #005C55 / #005F29 / #FCFCFF тоже больше не совпадают с темой.
 
 Входы:
 - --primary — сид главного цвета (любой hex, HCT сам вытащит тон/хрому).
@@ -46,9 +49,8 @@ scripts/make-scheme.mjs (совпадает с полями ColorScheme Compose)
 Выходы: tokens.css (все 48 ролей, светлая + html.dark), tokens.json. CSS-имена ролей —
 как переменные var(--primary) и т.д.; в Compose — поля ColorScheme с теми же именами.
 
-Проверено: режим web с сидами ProCoins (#005C55 / #4A6360 / #005F29 / #F7F9FF)
-воспроизводит Theme.kt приложения с точностью ±1/255 на единичных ролях
-(округление сида). Для точных значений проекта всегда читай код проекта.
+Для точных ролей проекта читай `Theme.kt`. Команда выше — иллюстрация флагов под
+текущие сиды «Пульс», а не второе место, где палитра задаётся.
 
 ### Контраст
 

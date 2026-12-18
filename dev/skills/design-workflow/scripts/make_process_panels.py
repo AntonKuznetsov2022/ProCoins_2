@@ -3,6 +3,12 @@
 # Same palette and visual language as make_panels.py.
 from PIL import Image, ImageDraw, ImageFont
 from pathlib import Path
+import argparse
+
+argparse.ArgumentParser(
+    description="Рисует панели 05 (инструменты) и 06 (конвейер) в папку скила. "
+                "Без аргументов — обе панели.",
+).parse_args()
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = Path(__file__).resolve().parents[4]

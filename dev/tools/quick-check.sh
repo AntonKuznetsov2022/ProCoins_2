@@ -9,9 +9,12 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 
 tasks="checkRules :app:processDebugResources :app:compileDebugKotlin"
-if [ "$#" -gt 0 ]; then
-    tasks="$tasks :app:testDebugUnitTest"
-fi
+# Тесты — только под --tests; остальные аргументы (--offline и т. п.) уходят в Gradle как есть.
+for arg in "$@"; do
+    case $arg in
+        --tests|--tests=*) tasks="$tasks :app:testDebugUnitTest"; break ;;
+    esac
+done
 
 # shellcheck disable=SC2086  # tasks перечислены через пробел намеренно
 exec sh "$root/gradlew" $tasks "$@" --console=plain

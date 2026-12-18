@@ -1,5 +1,24 @@
 # Project overlay: what is project-specific and must not be universal
 
+## This repository (ProCoins 2)
+
+Source of truth: `dev/AGENTS.md`. The design half is
+[`../../material-3/references/procoins-overlay.md`](../../material-3/references/procoins-overlay.md)
+and `dev/skills/procoins-design-system/SKILL.md`.
+
+- Package `ru.procoins.reborn`. Modules `:app`, `:baselineprofile`. Manual `AppContainer` +
+  `LocalContainer` + `appViewModel`. No Hilt, no Koin.
+- Navigation Compose 2.10.2. No Navigation 3, no Retrofit, no kotlinx.serialization.
+  Network is OkHttp + `org.json`. Room is the source of truth.
+- UI shape is MVI: `UiState` / `UiEvent` / `handleEvent` / `UiEffect` (`SharedFlow(replay = 0)`).
+  Screen state is assembled in `init`, not with `stateIn`.
+- Palette «Пульс» in `Theme.kt`. Income is `AppColors.success`, expense is `error`.
+  Sizes from `dimens.xml` (gutter 16). No inline `.dp` except `0.dp`.
+- Tests: `./gradlew :app:testDebugUnitTest` (JUnit4, JVM, Robolectric for Compose).
+  Fast gate: `dev/tools/quick-check.sh`. Turbine is not a dependency.
+- A sample in this skill that shows `@HiltViewModel`, `hiltViewModel()`, `@Serializable` routes,
+  or `dynamicColor = true` is the generic shape. Do not copy it into this repository.
+
 Every rule set has two layers. Confusing them is why "universal" packs rot: a product decision
 gets copied into the general rules and then fights the next project.
 

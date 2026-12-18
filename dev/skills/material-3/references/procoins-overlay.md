@@ -3,24 +3,25 @@
 Project-specific binding for the `material-3` skill. The generic MD3 guidance stays useful for
 *what* a Material surface should be; this file records *what this app already decided*.
 
-**Precedence:** `AGENTS.md` §5–§6 → this overlay → the skill. When the skill recommends something
-this file contradicts, the skill is wrong for this project; when the code and this file disagree,
-the code is the bug.
+**Precedence:** `AGENTS.md` §5–§6 and `Theme.kt` / `dimens.xml` / `Type.kt` → this overlay →
+the skill. A number in this file that disagrees with those is obsolete; do not "fix" the app
+back to it. When the skill recommends something the overlay contradicts, the skill is wrong
+for this project.
 
 ## Identity and stack
 
-`ru.procoins.reborn` · one module `:app` · 9 screens · Compose BOM 2026.09.00 (Material 3) ·
+`ru.procoins.reborn` · modules `:app` and `:baselineprofile` · 12 screens · Compose BOM 2026.09.00 ·
 minSdk 26 / targetSdk 37 · JDK 17 · manual `AppContainer` DI · Room is the source of truth ·
-UI shape is MVI (`UiState` / `UiEvent` / `UiEffect`).
+UI shape is MVI (`UiState` / `UiEvent` / `UiEffect`). Palette is «Пульс», not the retired teal seeds.
 
 ## What this project deliberately does NOT take from the skill
 
 | Skill guidance | What ProCoins 2 does instead | Why |
 |---|---|---|
-| Dynamic color — `dynamicLightColorScheme` / `dynamicDarkColorScheme` on API 31+ | Static `ProCoinsTheme` from Material Theme Builder (`primarySeed #005C55`, `tertiarySeed #005F29`, `neutralSeed #FCFCFF`, Tonal Spot, contrast 0) | AGENTS.md §6: the palette is reproduced from `PaletteSpec`, hex is never hand-tuned. Dynamic color would also destroy the D1 semantic (income/expense are color roles, not accents) |
+| Dynamic color — `dynamicLightColorScheme` / `dynamicDarkColorScheme` on API 31+ | Static «Пульс» in `Theme.kt`: primary and neutrals Fidelity from `#FF692D`; secondary from `#FFD7C4` (chroma 16); tertiary from `#00A2C7` (chroma 24); error from `#CE2C31` (chroma 84). Teal seeds `#005C55` / `#005F29` / `#FCFCFF` are retired | AGENTS.md §6. Hex is never hand-tuned. Dynamic color would wipe the income/expense roles |
 | `MaterialTheme.typography` in screens | `AppType` slots only | AGENTS.md §6; `MaterialTheme.typography` has **0** usages in `ui/` |
 | 15-role MD3 type scale, 3 sizes per role | 6 sizes in 8 slots (BRD-05), absorbed slots repeat the winner | AGENTS.md §6, `Type.kt` KDoc |
-| 8dp spacing system from I/O 2026 | `dimens.xml`: 4 / 8 / 12 / 16, with 20 and 24 only for outer gaps; screen gutter is 13 | AGENTS.md §6 — geometry is fitted to the reference design, not to the spec grid |
+| 8dp spacing system from I/O 2026 | `dimens.xml` (D3′): gutter 16, card 20, row/field/button 14, button 52, top bar 56, progress 5, toolbar corner 32, FAB corner 20 | AGENTS.md §6 — geometry follows the agreed «Пульс» prototype, not the spec grid |
 | Non-linear font scaling up to 200% | `fontScale = 1f` forced in `MainActivity.attachBaseContext` | AGENTS.md §5 and §11.8 — screens are validated at the token scale, not at 130% |
 | M3 Expressive as a full re-skin — XS–XL buttons, shape morphing, floating toolbars | Adopted as **core only**: `MaterialExpressiveTheme` + `MotionScheme.expressive()`, `LoadingIndicator`, connected `ToggleButton` row for the kind switch | Variant B (2026-11-06): springs and the components that beat our own, while the 40 dp rhythm and the 6-size type scale stay |
 | Foldables, watches, XR, large-window max-width, navigation rail | Phone-only layouts, docked toolbar at the bottom | The product is a phone client; rail/tablet layouts are out of scope |
@@ -33,9 +34,11 @@ the purple baseline. Consume roles, never `Color(0x…)` outside `Theme.kt`.
 
 | MD3 role | Rule in this project |
 |---|---|
-| `primary` | income amounts (D1), primary action fill, selected states, focused field border |
-| `error` / `errorContainer` | expense amounts (D1), errors, limit warnings, error field border |
-| `tertiary` | decoration only — hero background, badges (D2). Never for money |
+| `primary` | thin graphics (progress, rings, bars); text links and accent icons on light. Not income |
+| `primaryContainer` / `onPrimaryContainer` | brand fills: CTA, FAB, selected chips. Not text or a small icon on a light surface, and not white text on the container |
+| `AppColors.success` | income amounts and the lock-success animation (D1′) |
+| `error` / `errorContainer` | expense, overspend, errors, deletion |
+| `tertiary` | cyan decoration only (D2). Never for money |
 | `secondary` / `secondaryContainer` | recessive accents only |
 | `surface` | screen and `Scaffold` background |
 | `surfaceContainerLowest` | `AppCard` fill — not the M3 default `surfaceContainerHighest` |
@@ -196,7 +199,8 @@ The skill's audit procedure, localized:
 4. Literals in `Text("…")` — only separators.
 5. Stock M3 widgets outside the allowed list above — replace with the `App*` component or justify.
 6. Finish with the project gates, not with the skill's 0–100 score:
-   `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check-rules.ps1` (0 violations),
+   `./gradlew checkRules` или `dev/tools/check-rules.sh` (0 violations),
+   на Windows — `.\dev\tools\check-rules.ps1`,
    then `:app:assembleDebug`, `:app:testDebugUnitTest`, `:app:lintDebug`.
 
 ## Traps

@@ -58,7 +58,7 @@ procoins-design-system), этот скил даёт только общий ка
 - compose-preview — рендер собственных @Preview в PNG (эталон 1:1).
 - compose-ui-builder — дизайн-документ (.uid) из компонентов каталога, live-правки.
 - compose-design-review — автоматическое ревью по гайдлайнам каталога + ATF.
-- procoins-html-mockup (`dev/skills/procoins-html-mockup/⟧) — кликабельный прототип
+- procoins-html-mockup (`dev/skills/procoins-html-mockup/`) — кликабельный прототип
   и его приёмка; procoins-design-system — проектные токены и девиации.
 
 ## Ловушки

@@ -7,7 +7,7 @@
 1. Канон M3 — база; «осознанные девиации» — только из реестра (audit §10,
    переносится в AGENTS.md). Всё вне реестра — ошибка.
 2. Токены — из кода (Theme.kt/dimens/Type), генерируются скриптом, а не копируются.
-3. Прототип живёт в `dev/skills/⟧ отдельно от кода приложения (в APK не входит); в
+3. Прототип живёт в `dev/skills/` отдельно от кода приложения (в APK не входит); в
    ProCoins_2 код попадает после аппрува и по архитектуре (PROCESS.md v2).
 4. Решения подтверждаются рендерами/скриншотами (evidence or nothing).
 5. Доступность — гейт: ATF 0 ERROR, контраст по канону, font scale поддержан.
@@ -18,13 +18,13 @@
 - m3-mobile-design (в dev/skills/) — канон, генератор схемы, иконки, UX, чек-лист.
 - procoins-design-system (установлен 17.12.2026) — проектные токены, реестр девиаций,
   правила «токен вместо на глаз», ссылки на AGENTS.md §5–6.
-- procoins-html-mockup — кликабельный макет (`dev/skills/procoins-html-mockup/⟧) и
+- procoins-html-mockup — кликабельный макет (`dev/skills/procoins-html-mockup/`) и
   его приёмка (mockup-qa — по необходимости).
 - compose-catalog / compose-preview / compose-ui-builder / compose-design-review —
   компоненты, рендеры, дизайн-документы, авторевью (гайдлайны каталога + ATF).
 - procoins-architecture (создать после пилота) — реализация по слоям проекта.
 - procoins-parity (создать после пилота) — сверка реализации с макетом.
-- design-workflow (`dev/skills/design-workflow/⟧) — оркестрация (PROCESS.md v2 +
+- design-workflow (`dev/skills/design-workflow/`) — оркестрация (PROCESS.md v2 +
   шаблон задачи Vikunja).
 
 Скрипты и CI:
@@ -86,6 +86,6 @@ golden-скриншот добавлен/обновлён.
 - dev/skills/procoins-design-system/ — проектная дизайн-система (17.12.2026).
 - dev/skills/procoins-html-mockup/prototype/ — кликабельный макет (в репозитории,
   вне app/).
-- dev/skills/compose-*/ — вендоренные compose-ai-tools (рендер, каталог, ревью, UI Builder).
+- ~/.agents/skills/compose-*/ — compose-ai-tools (рендер, каталог, ревью, UI Builder), глобальная установка.
 - dev/docs/m3-audit-2026-12-17.md — отчёт о расхождениях (текущее состояние).
 - dev/AGENTS.md — правила проекта; §15 указывает на этот блок.

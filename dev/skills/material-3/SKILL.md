@@ -1,16 +1,21 @@
 ---
 name: material-3
 description: >
-  Implement Google's Material Design 3 (Material You) UI system. Primary: Jetpack Compose
-  Material3 (MaterialTheme, components, adaptive layout). Also Flutter and limited web
-  (@material/web, maintenance mode). Covers tokens, 30+ components, layout, theming,
-  M3 Expressive (platform matrix), and accessibility. Use when: "material design", "MD3",
-  "material you", "Jetpack Compose", "MaterialTheme", "material component", "md3 button".
+  API reference for implementing Material 3 in Jetpack Compose (androidx.compose.material3):
+  exact component APIs and behaviour for 30+ components, adaptive layout, navigation, theming,
+  M3 Expressive. Use when writing or fixing Compose code for a specific M3 component and the
+  exact API or behaviour matters. Not for screen design, palettes or UX review (use
+  m3-mobile-design) and not for ProCoins tokens (use procoins-design-system; project overlay
+  in references/procoins-overlay.md).
 user-invokable: true
 argument-hint: "[component|theme|layout|scaffold|audit] [description or URL]"
 ---
 
 # Material Design 3
+
+In ProCoins 2 dynamic color is off and the palette is the static «Пульс» scheme in `Theme.kt`.
+Read [`references/procoins-overlay.md`](references/procoins-overlay.md) before the samples below.
+A sample with `dynamicColor = true` or an 8dp grid is the generic MD3 app, not this one.
 
 This skill guides implementation of Google's Material Design 3 (MD3) — a personal, adaptive, expressive design system. MD3 uses dynamic color, tonal surfaces, rounded shapes, and spring-based motion to create UIs that feel alive and personal.
 

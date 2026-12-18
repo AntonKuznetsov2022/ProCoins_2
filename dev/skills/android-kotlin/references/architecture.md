@@ -1,5 +1,10 @@
 # Architecture: layers, state, data, DI
 
+ProCoins 2 already chose its shape in `dev/AGENTS.md` §3–§4: manual `AppContainer`,
+`appViewModel`, MVI with one `handleEvent` and `UiEffect`. Hilt modules and
+`@Serializable` routes appear later only as the shape of a different project. Do not copy
+them here and do not add Hilt, Koin, or kotlinx.serialization to match them.
+
 The official Android architecture is a layered, unidirectional one. The point is not
 Clean Architecture for its own sake — it is that a screen must be a pure function of state,
 and state must have exactly one owner, so that rotation, process death, retries, and tests
@@ -42,97 +47,57 @@ never imports Android framework types. Enforce it with module boundaries, not di
 
 ## ViewModel contract
 
+This repository (`dev/AGENTS.md` §4): manual constructor, screen state written in `init`,
+one `handleEvent`, one-shot effects on `MutableSharedFlow(replay = 0)`. Do not paste
+`@HiltViewModel` or assemble the screen with `stateIn`.
+
 ```kotlin
 sealed interface OrdersUiState {
     data object Loading : OrdersUiState
-    data object Empty : OrdersUiState
-    data class Content(val orders: List<Order>, val isRefreshing: Boolean = false) : OrdersUiState
+    data class Content(val orders: List<Order>) : OrdersUiState
     data class Error(val reason: ErrorReason) : OrdersUiState
 }
 
-@HiltViewModel
-class OrdersViewModel @Inject constructor(
+class OrdersViewModel(
     private val observeOrders: ObserveOrdersUseCase,
-    private val refreshOrders: RefreshOrdersUseCase,
 ) : ViewModel() {
 
-    val uiState: StateFlow<OrdersUiState> = observeOrders()
-        .map { orders -> if (orders.isEmpty()) OrdersUiState.Empty else OrdersUiState.Content(orders) }
-        .catch { emit(OrdersUiState.Error(ErrorReason.from(it))) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrdersUiState.Loading)
+    private val _uiState = MutableStateFlow<OrdersUiState>(OrdersUiState.Loading)
+    val uiState: StateFlow<OrdersUiState> = _uiState.asStateFlow()
 
-    // A transient message is state, not an event: the UI shows it, then acknowledges it.
-    private val _userMessage = MutableStateFlow<Int?>(null)
-    val userMessage: StateFlow<Int?> = _userMessage.asStateFlow()
+    private val _uiEffect = MutableSharedFlow<OrdersUiEffect>(replay = 0)
+    val uiEffect: SharedFlow<OrdersUiEffect> = _uiEffect.asSharedFlow()
 
-    fun onRefresh() {
+    init {
         viewModelScope.launch {
-            when (refreshOrders()) {
-                is Outcome.Failure -> _userMessage.value = R.string.refresh_failed
-                is Outcome.Success -> Unit
+            observeOrders().collect { orders ->
+                _uiState.value = OrdersUiState.Content(orders)
             }
         }
     }
 
-    fun onUserMessageShown() {
-        _userMessage.value = null
-    }
+    fun handleEvent(event: OrdersUiEvent) { /* every user action enters here */ }
 }
 ```
 
 - Keep `MutableStateFlow` private; expose `StateFlow` via `asStateFlow()`.
-- **ViewModel-to-UI communication is state.** Do not open a `Channel<Event>` for one-shot
-  effects: it is not replayable, is lost across configuration changes unless re-modelled, and
-  breaks with several collectors. A transient message is `String?`/`Int?` in state plus an
-  acknowledgement (`onUserMessageShown()`); the UI shows the snackbar and clears it.
-- **Navigation is UI logic.** The ViewModel exposes data and `onX` callbacks; the screen decides
-  where to navigate. Guard rapid clicks with `dropUnlessResumed { onOpenOrder(id) }`, and keep a
-  UI-owned "navigating" flag when the destination stays on the back stack.
-- Actions are ordinary functions that launch in `viewModelScope`; do not expose `suspend fun`s
-  for user actions (they force the UI to own a scope and to handle exceptions).
-- `SharingStarted.WhileSubscribed(5_000)` keeps the pipeline alive across a rotation but shuts
-  it down when the user really leaves.
-- Some existing codebases use the older `Channel<Event>` → `Flow` pattern for one-shot effects.
-  If the project already does that, match it for consistency and never mix both in one feature
-  — but for new code prefer the state-based approach above, which is what current official
-  guidance recommends.
-- Arguments and transient UI state that must survive process death go in `SavedStateHandle`.
-- Do not inject `Context` into a ViewModel — inject a repository or an application-scoped
-  resource provider.
+- One-shot UI (snackbar, navigation) is `UiEffect` on `SharedFlow(replay = 0)`, collected once
+  (`CollectUiEffects` / `LaunchedEffect(Unit)`). Do not also put the same fact in `UiState`.
+- Screen state is built in `init`. `stateIn(..., WhileSubscribed(5_000), ...)` is only for a
+  simple derived flow, never for the screen's sealed state.
+- Actions are `handleEvent`. Do not expose `suspend fun`s for user actions.
+- User-visible text in state is `UiText`, not a raw `String`.
+- Arguments that must survive process death go in `SavedStateHandle`.
+- Do not inject `Context` into a ViewModel.
 
-### MVI variant (only if the project already uses it)
-
-Some codebases model user intent and one-shot effects explicitly instead of the state-only shape:
-
-```kotlin
-sealed interface OrdersUiEvent {
-    data object Load : OrdersUiEvent
-    data class OpenOrder(val id: OrderId) : OrdersUiEvent
-}
-
-sealed interface OrdersUiEffect {
-    data class ShowMessage(@StringRes val messageRes: Int) : OrdersUiEffect
-}
-
-class OrdersViewModel : ViewModel() {
-    private val _uiEffect = MutableSharedFlow<OrdersUiEffect>(replay = 0)
-    val uiEffect: SharedFlow<OrdersUiEffect> = _uiEffect.asSharedFlow()
-
-    fun handleEvent(event: OrdersUiEvent) { /* one entry point */ }
-}
-```
-
-Rules that keep it honest:
-
-- `SharedFlow(replay = 0)` or a `Channel`, collected once in `LaunchedEffect(Unit)` on the
-  screen — never re-collected on every recomposition.
-- An effect is consumed exactly once. Never emit an effect *and* set equivalent state: pick one
-  channel per piece of information.
-- Keep the single `handleEvent` entry point; thin public methods are acceptable on legacy screens.
-- Do not mix this shape with state-only in the same feature — that is how duplicate snackbars
-  and double navigation appear.
+A project whose overlay says **state-only** keeps a transient message as `String?` in state and
+clears it with `onUserMessageShown()`, and does not open an effect stream. Do not bring that
+shape into a screen that already has `UiEffect`.
 
 ## Data layer
+
+This repository keeps data in Room and talks to the network with OkHttp and `org.json`.
+Do not add Retrofit, Ktor, Paging, or `@Serializable` because the notes below mention them.
 
 - Repository **interface** lives where its consumers live (domain, or data for a small app);
   the implementation lives in data.
@@ -149,8 +114,11 @@ Rules that keep it honest:
 
 ## Dependency injection
 
-Default to **Hilt** for a new app: it is the official recommendation, integrates with
-`ViewModel`, `WorkManager`, and `Navigation`, and is what most Android codebases expect.
+This repository wires dependencies by hand in `di/AppContainer`. A screen reads it through
+`LocalContainer` and `appViewModel { }`. Do not add Hilt, Koin, `@Inject`, or a qualifier
+annotation to match the sample below.
+
+The modules are the shape for a project whose overlay already says Hilt:
 
 ```kotlin
 @Module
@@ -167,17 +135,19 @@ abstract class BindingsModule {
 }
 ```
 
+Those three points apply only when the overlay already says Hilt. They are not a task for
+this repository:
+
 - Constructor injection for everything you own; `@Provides`/`@Binds` only for interfaces and
   third-party types.
 - Qualify dispatchers (`@IoDispatcher`, `@DefaultDispatcher`) so tests can replace them.
-- The DI graph must be constructible in a test: a `@HiltAndroidTest` that injects the
-  repository catches missing bindings before runtime.
-- Koin is acceptable if the team prefers it, but it trades compile-time safety for speed —
-  a missing binding becomes a runtime crash.
+- A `@HiltAndroidTest` that injects the repository catches a missing binding before runtime.
+  Koin trades that for a runtime crash. Neither is used here.
 
 ## Modules
 
-Start with a single `:app` module. Split when a boundary is proven, not in advance:
+This repository is `:app` plus `:baselineprofile`. Do not split it into `:core` / `:feature`
+inside an unrelated task. The tree below is how a larger app is cut once a boundary is proven:
 
 ```text
 :app                     wiring, MainActivity, navigation host
@@ -202,7 +172,10 @@ Start with a single `:app` module. Split when a boundary is proven, not in advan
 
 ## Navigation
 
-Type-safe routes with `kotlinx.serialization` (Navigation 2.8+):
+This repository uses Navigation Compose 2.10.2 and has no `kotlinx.serialization`. Do not add
+the plugin or `@Serializable` routes to match the sample, and do not migrate to Navigation 3.
+
+The sample is for a project that already serializes its routes:
 
 ```kotlin
 @Serializable data object OrdersRoute

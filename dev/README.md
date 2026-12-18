@@ -9,15 +9,17 @@
 
 | Путь | Назначение | Влияет на сборку APK |
 |---|---|---|
-| `AGENTS.md` | правила проекта (перенесены из корня) | нет |
+| `AGENTS.md` | правила проекта (перенесены из корня); спецификации каркаса и палитры — в скиле `procoins-design-system` | нет |
 | `APK.md` | сборка и отдача APK, baseline-профиль | нет |
+| `DEVICE.md` | установка на телефон, debug-сессия, эмулятор (вынесено из `AGENTS.md` §2) | нет |
+| `VIKUNJA.md` | процесс доски Task Agent (вынесено из `AGENTS.md` §13) | нет |
 | `brd/` | BRD-документы (перенесены из `app/brd-*.md`) | нет |
-| `docs/` | аудит M3, TO-BE процесс, переносимый аудит-кит (с картой на ProCoins), демо-материалы | нет |
+| `docs/` | аудит M3, TO-BE процесс, миграции Room, стенд тестов, переносимый аудит-кит, демо-материалы | нет |
 | `design/` | изображения модели экранов | нет |
 | `device-shots/` | скриншоты с реального устройства | нет |
 | `skills/` | скилы агентов, дизайн-система, HTML-прототип | нет |
-| `tools/` | обёртки проверок и отдачи APK, duplication-kit (portable-кит дублей UI) | нет |
-| `checks/` | Gradle-задачи проверок (правила, дубли-гейт + самотест сигнатур, CPD-аудит, аудит мёртвого кода) и ProGuard-правила аудита | да, только конфигурация сборки |
+| `tools/` | обёртки проверок и отдачи APK | нет |
+| `checks/` | Gradle-задачи проверок (правила + самотест на фикстурах, дубли-гейт + самотест сигнатур, бюджет change-set, CPD-аудит, аудит мёртвого кода) и ProGuard-правила аудита | да, только конфигурация сборки |
 
 `dev/checks/*.gradle.kts` обязательны для конфигурации Gradle: корневой `build.gradle.kts`
 подключает `root-checks.gradle.kts`, а `app/build.gradle.kts` — `app-checks.gradle.kts`.
@@ -39,11 +41,14 @@
 
 ```bash
 ./gradlew checkRules                 # механические правила проекта
+./gradlew checkRules -PrulesPath=app/src/main/java/.../Foo.kt  # один файл
 dev/tools/quick-check.sh             # правила + ресурсы + компиляция (Linux/macOS)
 dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest"
 ./gradlew deadCodeAudit deadChecks   # аудит мёртвого кода и мёртвых проверок (кандидаты)
-./gradlew cpdAudit                   # аудит копипаста по токенам, PMD CPD (кандидаты)
+./gradlew cpdAudit                   # копипаст по токенам, PMD CPD 7.30.0 (кандидаты; -PcpdFailOnHits — гейт CI)
+dev/tools/scan-ui-duplication.sh     # дубли общих UI-юнитов (Linux; таблица — dev/checks/ui-duplication-signatures.json)
 ./gradlew :app:checkCoverage         # line-покрытие по слоям
+./gradlew checkChangeBudget          # бюджет change-set (AGENTS.md §9)
 dev/tools/apk-drop.sh                # сборка и раздача APK по tailnet
 ```
 

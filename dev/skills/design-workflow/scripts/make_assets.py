@@ -1,11 +1,23 @@
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from pathlib import Path
+import argparse
+
+argparse.ArgumentParser(
+    description="Рисует PNG экранов и контактный лист в design-workflow/assets. "
+                "Без аргументов — все картинки. Нужны скриншоты из dev/device-shots/.",
+).parse_args()
 
 OUT = Path(__file__).resolve().parent.parent / "assets"
 OUT.mkdir(parents=True, exist_ok=True)
 APP = Path(__file__).resolve().parents[4]
 SHOTS = APP / "dev/device-shots/review-2026-12-12"
 FONT_DIR = APP / "app/src/main/res/font"
+
+# dev/device-shots/ не хранится в git (.gitignore): в чистой копии скриншотов нет.
+for required in (SHOTS, APP / "dev/device-shots/start.png"):
+    if not required.exists():
+        raise SystemExit(f"Нет {required.relative_to(APP)}: dev/device-shots/ не в git — "
+                         "снимите скриншоты с устройства или скопируйте с машины, где они есть.")
 
 def font(name, size):
     files = {"regular": "roboto_regular.ttf", "medium": "roboto_medium.ttf",

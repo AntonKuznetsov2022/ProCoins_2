@@ -78,33 +78,12 @@ fun Transaction.toRowUi(
     val category = categories[categoryId]
     val subcategory = subcategories[subcategoryId]
     val account = categories[accountId]
-    val amounts = LedgerMath.amounts(this, categories, displayCurrency, rates)
-
-    return TransactionRowUi(
-        id = id,
-        title = description.takeIf { it.isNotBlank() } ?: category?.name,
-        subtitle = buildList {
-            if (subcategory != null) add(subcategory.name)
-            if (showAccount && account != null) add(account.name)
-        }.joinToString(SUBTITLE_SEPARATOR),
-        amount = amounts.displayAmount,
-        currency = amounts.displayCurrency,
-        operationAmount = amounts.operationAmount,
-        operationCurrency = amounts.operationCurrency,
-        exchangeRate = amounts.exchangeRate,
-        rubAmount = amounts.rubAmount,
-        kind = kind,
-        categoryId = categoryId,
-        categoryColor = category?.color.orEmpty(),
-        categoryName = category?.name,
-        categoryIcon = category?.icon.orEmpty(),
-        editable = kind.isEditable,
-        tags = tags,
-        date = date,
-        comment = description,
-        accountName = account?.name,
-        subcategoryName = subcategory?.name,
-    )
+    val title = description.takeIf { it.isNotBlank() } ?: category?.name
+    val subtitle = buildList {
+        if (subcategory != null) add(subcategory.name)
+        if (showAccount && account != null) add(account.name)
+    }.joinToString(SUBTITLE_SEPARATOR)
+    return rowUi(categories, subcategories, displayCurrency, rates, tags, title, subtitle)
 }
 
 /**
@@ -125,15 +104,30 @@ fun Transaction.toSplitChildRowUi(
     val detail = description.trim()
     val title = subcategory?.name?.takeIf { it.isNotBlank() }
         ?: detail.ifEmpty { categoryName }
-    val amounts = LedgerMath.amounts(this, categories, displayCurrency, rates)
+    val subtitle = buildList {
+        if (categoryName.isNotBlank() && categoryName != title) add(categoryName)
+        if (detail.isNotEmpty() && detail != title) add(detail)
+    }.joinToString(SUBTITLE_SEPARATOR)
+    return rowUi(categories, subcategories, displayCurrency, rates, tags, title, subtitle)
+}
 
+/** Общие поля строки для операции и её позиции внутри покупки. */
+private fun Transaction.rowUi(
+    categories: Map<String, Category>,
+    subcategories: Map<String, Subcategory>,
+    displayCurrency: String,
+    rates: Map<String, Double>,
+    tags: List<String>,
+    title: String?,
+    subtitle: String,
+): TransactionRowUi {
+    val category = categories[categoryId]
+    val subcategory = subcategories[subcategoryId]
+    val amounts = LedgerMath.amounts(this, categories, displayCurrency, rates)
     return TransactionRowUi(
         id = id,
         title = title,
-        subtitle = buildList {
-            if (categoryName.isNotBlank() && categoryName != title) add(categoryName)
-            if (detail.isNotEmpty() && detail != title) add(detail)
-        }.joinToString(SUBTITLE_SEPARATOR),
+        subtitle = subtitle,
         amount = amounts.displayAmount,
         currency = amounts.displayCurrency,
         operationAmount = amounts.operationAmount,

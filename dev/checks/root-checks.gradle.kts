@@ -14,7 +14,11 @@
  * `catch (CancellationException)` с `throw` · файл длиннее 1000 строк · `!!`/`SharingStarted.Eagerly`/
  * `Thread.sleep` · дубль общего UI-юнита (сигнатуры дубли-гейта, фикстуры `dev/checks/fixtures/`) ·
  * схема Room (`VERSION` ↔ `app/schemas` ↔ цепочка миграций). Копипаст-аудит — задача `cpdAudit`
- * (PMD CPD). Остальное — ревью по §5–§7.
+ * (PMD CPD). Один файл — `./gradlew checkRules -PrulesPath=<файл>` (хук правки DSH;
+ * без самотестов и без схемы Room, кроме `AppDatabase`/`AppMigrations`). Остальное — ревью по §5–§7.
+ *
+ * Каждое правило покрыто фикстурой `dev/checks/fixtures/rules/` (задача `checkRulesSelfTest`,
+ * входит в `checkRules`): новое правило добавляется в `RuleGate.lineRules` вместе с фикстурой.
  *
  * Схема Room проверяется по существу: `VERSION` совпадает с последней экспортированной схемой,
  * ряд `app/schemas` непрерывен, на каждый шаг есть `Migration(from, to)` и он в `ALL`, новый
@@ -22,258 +26,298 @@
  * схемы «на месте» вместо новой версии — ошибка). Без git сверка с `HEAD` пропускается,
  * остальные проверки работают.
  */
-tasks.register("checkRules") {
-    group = "verification"
-    description = "Механические правила проекта (AGENTS.md §5–§9)."
+/**
+ * Построчные правила и сверка схемы Room. Объект, а не функции скрипта: задачи, которые
+ * зовут функции скрипта, несовместимы с configuration cache. Пути — от корня проекта.
+ */
+object RuleGate {
+    const val SOURCES = "app/src/main/java/"
+    const val UI = SOURCES + "ru/procoins/reborn/ui/"
+    const val THEME = UI + "theme/"
+    const val DOMAIN = SOURCES + "ru/procoins/reborn/domain/"
+    const val MAX_LINES = 1000
 
-    // Самотест сигнатур дублей первым: протухшая сигнатура не должна выглядеть «чисто».
-    dependsOn("checkDuplicationSignatures")
+    /** Правило действует на файлы под [scope], кроме файлов под [exclude]. */
+    class LineRule(val id: String, val re: Regex, val scope: String, val exclude: String? = null)
 
-    val sources = layout.projectDirectory.dir("app/src/main/java").asFile
-    val theme = sources.resolve("ru/procoins/reborn/ui/theme")
-    val domain = sources.resolve("ru/procoins/reborn/domain")
-    val ui = sources.resolve("ru/procoins/reborn/ui")
+    private val ic = setOf(RegexOption.IGNORE_CASE)
 
-    doLast {
-        val violations = mutableListOf<String>()
-
-        fun relative(file: File): String = file.relativeTo(projectDir).invariantSeparatorsPath
-
-        fun report(file: File, line: Int, rule: String, text: String) {
-            violations += "${relative(file)}:$line  $rule  ${text.trim()}"
-        }
-
-        fun scan(directory: File, rule: String, pattern: Regex, exclude: Set<File> = emptySet()) {
-            if (!directory.isDirectory) return
-            directory.walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .filterNot { file -> exclude.any { file.startsWith(it) } }
-                .forEach { file ->
-                    file.readLines().forEachIndexed { index, text ->
-                        if (pattern.containsMatchIn(text)) report(file, index + 1, rule, text)
-                    }
-                }
-        }
-
-        val ignoreCase = setOf(RegexOption.IGNORE_CASE)
-
-        // 1. Цвет живёт только в теме.
-        scan(sources, "hex-Color", Regex("""Color\(0x""", ignoreCase), setOf(theme))
-
-        // 2. Кегль живёт только в теме.
-        scan(
-            sources,
-            "inline-font",
-            Regex("""fontSize\s*=|FontWeight\(|FontFamily\(""", ignoreCase),
-            setOf(theme),
-        )
-
-        // 3. Экран берёт слот AppType, а не M3-слот.
-        scan(
-            ui,
-            "MaterialTheme.typography",
-            Regex("""MaterialTheme\.typography\.""", ignoreCase),
-            setOf(theme),
-        )
-
-        // 4. Размер живёт только в dimens.xml; `0.dp` разрешён.
-        scan(ui, "inline-dp", Regex("""(?<![\w.])(?!0\.dp)\d+(\.\d+)?\.dp\b""", ignoreCase))
-
-        // 5. Коррутины: без GlobalScope/runBlocking, состояние читается через lifecycle.
-        scan(sources, "coroutines", Regex("""GlobalScope|runBlocking|collectAsState\(""", ignoreCase))
-
-        // 6. В коде нет открытых задач.
-        scan(sources, "todo", Regex("""(?<![A-Za-z])(TODO|FIXME|HACK)(?![A-Za-z])""", ignoreCase))
-
-        // 7. В экран не зашит литеральный текст: только строки из strings.xml.
-        scan(
-            ui,
-            "text-literal",
-            Regex("Text\\(\"[^\"\\\$·›]*\"", ignoreCase),
-            setOf(theme),
-        )
-
-        // 8. Без legacy View-системы.
-        scan(
-            sources,
+    val lineRules = listOf(
+        // Цвет и кегль живут только в теме.
+        LineRule("hex-Color", Regex("""Color\(0x""", ic), SOURCES, THEME),
+        LineRule("inline-font", Regex("""fontSize\s*=|FontWeight\(|FontFamily\(""", ic), SOURCES, THEME),
+        // Экран берёт слот AppType, а не M3-слот.
+        LineRule("MaterialTheme.typography", Regex("""MaterialTheme\.typography\.""", ic), UI, THEME),
+        // Размер живёт только в dimens.xml; `0.dp` разрешён.
+        LineRule("inline-dp", Regex("""(?<![\w.])(?!0\.dp)\d+(\.\d+)?\.dp\b""", ic), UI),
+        // Корутины: без GlobalScope/runBlocking, состояние читается через lifecycle.
+        LineRule("coroutines", Regex("""GlobalScope|runBlocking|collectAsState\(""", ic), SOURCES),
+        LineRule("todo", Regex("""(?<![A-Za-z])(TODO|FIXME|HACK)(?![A-Za-z])""", ic), SOURCES),
+        // В экран не зашит литеральный текст: только строки из strings.xml.
+        LineRule("text-literal", Regex("Text\\(\"[^\"\\\$·›]*\"", ic), UI, THEME),
+        LineRule(
             "view-system",
-            Regex("""findViewById\(|androidx\.lifecycle\.(MutableLiveData|LiveData)|LiveData<""", ignoreCase),
-        )
+            Regex("""findViewById\(|androidx\.lifecycle\.(MutableLiveData|LiveData)|LiveData<""", ic),
+            SOURCES,
+        ),
+        LineRule("domain-android", Regex("^import (android|androidx)\\.", ic), DOMAIN),
+        // Анти-джанк из audit-кита (AGENTS.md §4).
+        LineRule("bang-bang", Regex("""\w!!"""), SOURCES),
+        LineRule("eagerly", Regex("""SharingStarted\.Eagerly"""), SOURCES),
+        LineRule("thread-sleep", Regex("""Thread\.sleep\s*\("""), SOURCES),
+    )
 
-        // 9. Домен не знает про Android.
-        scan(domain, "domain-android", Regex("^import (android|androidx)\\.", ignoreCase))
+    /** Правила, которые проверяются не построчно; самотест покрывает их отдельно. */
+    val fileRules = listOf("viewmodel-catch", "bloat")
 
-        // 10. Файл длиннее 1000 строк делится.
-        sources.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                val count = file.readLines().size
-                if (count > 1000) violations += "${relative(file)}:$count  bloat  lines: $count of 1000"
+    private val guardedCatch = Regex(
+        """catch\s*\(\s*(\w+)\s*:\s*CancellationException\s*\)\s*\{\s*(?:(?://[^\n]*\n|/\*.*?\*/)\s*)*throw\s+\1\s*\}\s*catch\s*\(\s*\w+\s*:\s*Exception\s*\)""",
+    )
+    private val broadCatch = Regex("""catch\s*\(\s*\w+\s*:\s*Exception\s*\)""")
+
+    /** Нарушения одного файла в формате `путь:строка  правило  текст`. */
+    fun scan(rel: String, text: String): List<String> {
+        val hits = mutableListOf<String>()
+        val lines = text.lines()
+        for (rule in lineRules) {
+            if (!rel.startsWith(rule.scope)) continue
+            if (rule.exclude != null && rel.startsWith(rule.exclude)) continue
+            lines.forEachIndexed { index, line ->
+                if (rule.re.containsMatchIn(line)) hits += "$rel:${index + 1}  ${rule.id}  ${line.trim()}"
             }
+        }
 
-        // 11. Схема Room: версия, экспортированная схема и цепочка миграций правятся вместе (§7).
-        val database = sources.resolve("ru/procoins/reborn/data/local/db/AppDatabase.kt")
-        val schemaDirectory = layout.projectDirectory
-            .dir("app/schemas/ru.procoins.reborn.data.local.db.AppDatabase")
-            .asFile
-        if (database.isFile) {
-            val source = database.readText()
-            val sourceLines = source.lines()
-            val compact = source.filterNot { it.isWhitespace() }
-            val anchor = (sourceLines.indexOfFirst { it.contains("const val VERSION") } + 1)
-                .coerceAtLeast(1)
-            val version = sourceLines.firstOrNull { it.contains("const val VERSION") }
-                ?.substringAfter("=")
-                ?.filter { it.isDigit() }
-                ?.toIntOrNull()
-            val exported = (schemaDirectory.listFiles() ?: emptyArray())
-                .filter { it.extension == "json" }
-                .mapNotNull { it.nameWithoutExtension.toIntOrNull() }
-                .sorted()
-
-            if (version == null) {
-                report(database, 1, "schema-version", "нет const val VERSION = N")
-            } else if (exported.maxOrNull() != version) {
-                report(
-                    database,
-                    anchor,
-                    "schema-version",
-                    "VERSION = $version, последняя схема — ${exported.maxOrNull() ?: "нет"}",
-                )
-            }
-            if (exported.isNotEmpty() && exported != (1..exported.last()).toList()) {
-                report(
-                    database,
-                    anchor,
-                    "schema-gap",
-                    "схемы ${exported.joinToString()} — ряд должен быть непрерывным от 1",
-                )
-            }
-
-            if (compact.contains(".fallbackToDestructiveMigration(")) {
-                report(
-                    database,
-                    anchor,
-                    "schema-destructive",
-                    "fallbackToDestructiveMigration запрещён (§7)",
-                )
-            }
-
-            exported.filter { it > 1 }.forEach { to ->
-                val from = to - 1
-                val registered = compact.contains("Migration($from,$to)") ||
-                    compact.contains("Migration($from,$from+1)")
-                if (!registered) report(database, anchor, "schema-migration", "нет Migration($from, $to)")
-            }
-
-            sourceLines.filter { it.contains("= object : Migration") }
-                .map { line ->
-                    line.substringBefore("=").substringAfter("val ")
-                        .substringBefore(":").trim()
+        // ViewModel: широкий catch допустим только после проброса отмены (§4).
+        if (rel.startsWith(UI) && rel.endsWith("ViewModel.kt")) {
+            val guarded = guardedCatch.findAll(text).map { it.range }.toList()
+            broadCatch.findAll(text).forEach { match ->
+                if (guarded.none { match.range.first in it }) {
+                    val line = text.substring(0, match.range.first).count { it == '\n' } + 1
+                    hits += "$rel:$line  viewmodel-catch  ${lines.getOrElse(line - 1) { "" }.trim()}"
                 }
-                .filter { it.isNotEmpty() }
-                .forEach { name ->
-                    if (source.split(name).size - 1 < 2) {
-                        report(database, anchor, "schema-all", "миграция $name не добавлена в AppMigrations.ALL")
-                    }
-                }
+            }
+        }
 
-            fun columns(file: File): Map<String, Set<String>> {
-                val tables = LinkedHashMap<String, MutableSet<String>>()
-                var table: String? = null
-                file.readText().lines().forEach { raw ->
-                    val line = raw.filterNot { it == '"' }.trim()
-                    if (line.startsWith("tableName:")) {
-                        val name = line.removePrefix("tableName:").removeSuffix(",").trim()
-                        table = name
-                        tables.getOrPut(name) { mutableSetOf() }
-                    } else if (line.startsWith("columnName:")) {
-                        val column = line.removePrefix("columnName:").removeSuffix(",").trim()
-                        table?.let { tables.getOrPut(it) { mutableSetOf() }.add(column) }
-                    }
+        val count = lines.size - if (text.endsWith("\n")) 1 else 0
+        if (count > MAX_LINES) hits += "$rel:$count  bloat  lines: $count of $MAX_LINES"
+
+        // Дубли-гейт (AGENTS.md §5, правило трёх §9): hand-rolled копии общих UI-юнитов.
+        if (text.contains("@Composable")) {
+            DupGate.dupScan(rel, rel, text).forEach { hit ->
+                val cut = hit.indexOf(" - [")
+                hits += if (cut < 0) hit else hit.substring(0, cut) + "  dup-ui  " + hit.substring(cut + 3)
+            }
+        }
+        return hits
+    }
+
+    /** Идентификатор правила из строки нарушения. */
+    fun ruleOf(hit: String): String = hit.substringAfter("  ").substringBefore("  ")
+
+    /** Схема Room: `VERSION` ↔ `app/schemas` ↔ цепочка миграций (§7). */
+    fun schema(root: File): List<String> {
+        val hits = mutableListOf<String>()
+        val database = root.resolve(SOURCES + "ru/procoins/reborn/data/local/db/AppDatabase.kt")
+        val schemaDirectory = root.resolve("app/schemas/ru.procoins.reborn.data.local.db.AppDatabase")
+        if (!database.isFile) return hits
+        val databaseRel = database.relativeTo(root).invariantSeparatorsPath
+
+        val source = database.readText()
+        val sourceLines = source.lines()
+        val compact = source.filterNot { it.isWhitespace() }
+        val anchor = (sourceLines.indexOfFirst { it.contains("const val VERSION") } + 1).coerceAtLeast(1)
+        fun report(line: Int, rule: String, text: String) {
+            hits += "$databaseRel:$line  $rule  $text"
+        }
+
+        val version = sourceLines.firstOrNull { it.contains("const val VERSION") }
+            ?.substringAfter("=")
+            ?.filter { it.isDigit() }
+            ?.toIntOrNull()
+        val exported = (schemaDirectory.listFiles() ?: emptyArray())
+            .filter { it.extension == "json" }
+            .mapNotNull { it.nameWithoutExtension.toIntOrNull() }
+            .sorted()
+
+        if (version == null) {
+            report(1, "schema-version", "нет const val VERSION = N")
+        } else if (exported.maxOrNull() != version) {
+            report(anchor, "schema-version", "VERSION = $version, последняя схема — ${exported.maxOrNull() ?: "нет"}")
+        }
+        if (exported.isNotEmpty() && exported != (1..exported.last()).toList()) {
+            report(anchor, "schema-gap", "схемы ${exported.joinToString()} — ряд должен быть непрерывным от 1")
+        }
+        if (compact.contains(".fallbackToDestructiveMigration(")) {
+            report(anchor, "schema-destructive", "fallbackToDestructiveMigration запрещён (§7)")
+        }
+
+        exported.filter { it > 1 }.forEach { to ->
+            val from = to - 1
+            val registered = compact.contains("Migration($from,$to)") ||
+                compact.contains("Migration($from,$from+1)")
+            if (!registered) report(anchor, "schema-migration", "нет Migration($from, $to)")
+        }
+
+        sourceLines.filter { it.contains("= object : Migration") }
+            .map { line -> line.substringBefore("=").substringAfter("val ").substringBefore(":").trim() }
+            .filter { it.isNotEmpty() }
+            .forEach { name ->
+                if (source.split(name).size - 1 < 2) {
+                    report(anchor, "schema-all", "миграция $name не добавлена в AppMigrations.ALL")
                 }
-                return tables
             }
 
-            exported.zipWithNext().forEach { (from, to) ->
-                val before = schemaDirectory.resolve("$from.json")
-                val after = schemaDirectory.resolve("$to.json")
-                if (before.isFile && after.isFile) {
-                    val known = columns(before)
-                    columns(after).forEach { (table, names) ->
-                        (names - known[table].orEmpty()).forEach { column ->
-                            if (!source.contains("`$column`")) {
-                                report(
-                                    database,
-                                    anchor,
-                                    "schema-column",
-                                    "столбец $table.$column из схемы $to не упомянут в миграции $from → $to",
-                                )
-                            }
+        fun columns(file: File): Map<String, Set<String>> {
+            val tables = LinkedHashMap<String, MutableSet<String>>()
+            var table: String? = null
+            file.readText().lines().forEach { raw ->
+                val line = raw.filterNot { it == '"' }.trim()
+                if (line.startsWith("tableName:")) {
+                    val name = line.removePrefix("tableName:").removeSuffix(",").trim()
+                    table = name
+                    tables.getOrPut(name) { mutableSetOf() }
+                } else if (line.startsWith("columnName:")) {
+                    val column = line.removePrefix("columnName:").removeSuffix(",").trim()
+                    table?.let { tables.getOrPut(it) { mutableSetOf() }.add(column) }
+                }
+            }
+            return tables
+        }
+
+        exported.zipWithNext().forEach { (from, to) ->
+            val before = schemaDirectory.resolve("$from.json")
+            val after = schemaDirectory.resolve("$to.json")
+            if (before.isFile && after.isFile) {
+                val known = columns(before)
+                columns(after).forEach { (table, names) ->
+                    (names - known[table].orEmpty()).forEach { column ->
+                        if (!source.contains("`$column`")) {
+                            report(anchor, "schema-column", "столбец $table.$column из схемы $to не упомянут в миграции $from → $to")
                         }
                     }
                 }
             }
+        }
 
-            exported.lastOrNull()?.let { newest ->
-                val file = schemaDirectory.resolve("$newest.json")
-                val committed: String? = runCatching {
-                    val process = ProcessBuilder("git", "show", "HEAD:" + relative(file))
-                        .directory(projectDir)
-                        .redirectErrorStream(true)
-                        .start()
-                    val content = process.inputStream.bufferedReader().use { it.readText() }
-                    if (process.waitFor() == 0) content else null
-                }.getOrElse { error ->
-                    println("check-rules: git недоступен, схема v$newest не сверена с HEAD (${error.message})")
-                    null
-                }
-                fun compactOf(value: String): String = value.filterNot { it.isWhitespace() }
-                if (committed != null && compactOf(committed) != compactOf(file.readText())) {
-                    report(
-                        database,
-                        anchor,
-                        "schema-identity",
-                        "схема v$newest изменилась без подъёма VERSION: нужна миграция, а не правка схемы на месте",
-                    )
-                }
+        exported.lastOrNull()?.let { newest ->
+            val file = schemaDirectory.resolve("$newest.json")
+            val committed: String? = runCatching {
+                val process = ProcessBuilder("git", "show", "HEAD:" + file.relativeTo(root).invariantSeparatorsPath)
+                    .directory(root)
+                    .redirectErrorStream(true)
+                    .start()
+                val content = process.inputStream.bufferedReader().use { it.readText() }
+                if (process.waitFor() == 0) content else null
+            }.getOrElse { error ->
+                println("check-rules: git недоступен, схема v$newest не сверена с HEAD (${error.message})")
+                null
+            }
+            fun compactOf(value: String): String = value.filterNot { it.isWhitespace() }
+            if (committed != null && compactOf(committed) != compactOf(file.readText())) {
+                report(
+                    anchor,
+                    "schema-identity",
+                    "схема v$newest изменилась без подъёма VERSION: нужна миграция, а не правка схемы на месте",
+                )
+            }
+        }
+        return hits
+    }
+}
+
+tasks.register("checkRulesSelfTest") {
+    group = "verification"
+    description = "Самотест правил checkRules: фикстуры dev/checks/fixtures/rules."
+
+    val fixtureDir = layout.projectDirectory.dir("dev/checks/fixtures/rules").asFile
+    val signatures = layout.projectDirectory.file("dev/checks/ui-duplication-signatures.json").asFile
+
+    doLast {
+        DupGate.load(signatures)
+        val fixtures = fixtureDir.listFiles { f -> f.isFile && f.name.endsWith(".kt.txt") }
+            ?.sortedBy { it.name } ?: emptyList()
+        val failures = mutableListOf<String>()
+        val covered = mutableSetOf<String>()
+        val pathRe = Regex("""^\s*//\s*path:\s*(\S+)""")
+        val expectRe = Regex("""^\s*//\s*expect:\s*([\w.,\- ]+)""")
+        for (f in fixtures) {
+            val lines = f.readText().lines()
+            val path = pathRe.find(lines.getOrElse(0) { "" })?.groupValues?.get(1)
+            val expect = expectRe.find(lines.getOrElse(1) { "" })?.groupValues?.get(1)
+            if (path == null || expect == null) {
+                failures += f.name + ": первые строки — '// path: app/src/main/java/…' и '// expect: <id>[,<id>]' или '// expect: none'"
+                continue
+            }
+            val expected = expect.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "none" }.sorted()
+            // Шапка фикстуры затирается: иначе `// expect: todo` сработал бы как правило todo.
+            val body = (listOf("", "") + lines.drop(2)).joinToString("\n")
+            val hits = RuleGate.scan(path, body)
+            val actual = hits.map(RuleGate::ruleOf).sorted()
+            covered += actual
+            if (expected != actual) {
+                failures += f.name + ": expected [" + expected.joinToString(",") + "] got [" + actual.joinToString(",") + "]"
+                hits.forEach { failures += "    $it" }
             }
         }
 
-        // 12. ViewModel: широкий catch допустим только после проброса отмены (§4).
-        ui.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name.endsWith("ViewModel.kt") }
-            .forEach { file ->
-                val text = file.readText()
-                val guardedCatch = Regex(
-                    """catch\s*\(\s*(\w+)\s*:\s*CancellationException\s*\)\s*\{\s*(?:(?://[^\n]*\n|/\*.*?\*/)\s*)*throw\s+\1\s*\}\s*catch\s*\(\s*\w+\s*:\s*Exception\s*\)""",
-                )
-                val guarded = guardedCatch.findAll(text).map { it.range }.toList()
-                Regex("""catch\s*\(\s*\w+\s*:\s*Exception\s*\)""").findAll(text).forEach { match ->
-                    if (guarded.none { match.range.first in it }) {
-                        val line = text.substring(0, match.range.first).count { it == '\n' } + 1
-                        val lineText = text.lines().getOrElse(line - 1) { "" }
-                        report(file, line, "viewmodel-catch", lineText)
-                    }
-                }
-            }
+        val big = RuleGate.UI + "Big.kt"
+        if (RuleGate.scan(big, "x\n".repeat(RuleGate.MAX_LINES)).any { RuleGate.ruleOf(it) == "bloat" }) {
+            failures += "bloat: файл ровно в ${RuleGate.MAX_LINES} строк не должен считаться длинным"
+        }
+        if (RuleGate.scan(big, "x\n".repeat(RuleGate.MAX_LINES + 1)).none { RuleGate.ruleOf(it) == "bloat" }) {
+            failures += "bloat: файл в ${RuleGate.MAX_LINES + 1} строку не пойман"
+        } else {
+            covered += "bloat"
+        }
 
-        // 13. Анти-джанк из audit-кита (AGENTS.md §4): !! , Eagerly, Thread.sleep.
-        scan(sources, "bang-bang", Regex("""\w!!"""))
-        scan(sources, "eagerly", Regex("""SharingStarted\.Eagerly"""))
-        scan(sources, "thread-sleep", Regex("""Thread\.sleep\s*\("""))
+        (RuleGate.lineRules.map { it.id } + RuleGate.fileRules)
+            .filter { it !in covered }
+            .forEach { failures += "rule '$it' has no positive fixture" }
 
-        // 14. Дубли-гейт (AGENTS.md §5, правило трёх §9): hand-rolled копии общих UI-юнитов.
-        // Сигнатуры и фикстуры — dupSignatures / checkDuplicationSignatures ниже.
-        sources.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.readText().contains("@Composable") }
-            .forEach { file ->
-                val rel = relative(file)
-                dupScan(rel, rel, file.readText()).forEach { hit ->
-                    val cut = hit.indexOf(" - [")
-                    violations += if (cut < 0) hit else hit.substring(0, cut) + "  dup-ui" + hit.substring(cut + 3)
-                }
+        if (failures.isNotEmpty()) {
+            failures.forEach(::println)
+            throw GradleException("check-rules-self-test: FAIL (" + failures.size + " problem(s), " + fixtures.size + " fixture(s))")
+        }
+        println("check-rules-self-test: OK (" + fixtures.size + " fixtures, " + (RuleGate.lineRules.size + RuleGate.fileRules.size) + " rules)")
+    }
+}
+
+tasks.register("checkRules") {
+    group = "verification"
+    description = "Механические правила проекта (AGENTS.md §5–§9). Один файл: -PrulesPath=<путь>."
+
+    val rulesPath = providers.gradleProperty("rulesPath").orNull
+    // Самотесты первыми на полном прогоне: протухшее правило не должно выглядеть «чисто».
+    if (rulesPath == null) {
+        dependsOn("checkRulesSelfTest", "checkDuplicationSignatures")
+    }
+
+    val root = layout.projectDirectory.asFile
+    val sources = layout.projectDirectory.dir("app/src/main/java").asFile
+    val signatures = layout.projectDirectory.file("dev/checks/ui-duplication-signatures.json").asFile
+
+    doLast {
+        DupGate.load(signatures)
+        val violations = mutableListOf<String>()
+        if (rulesPath != null) {
+            val given = File(rulesPath)
+            val file = if (given.isAbsolute) given else root.resolve(rulesPath)
+            if (!file.isFile) throw GradleException("check-rules: нет файла $rulesPath")
+            val rel = runCatching { file.relativeTo(root).invariantSeparatorsPath }
+                .getOrElse { file.invariantSeparatorsPath }
+            violations += RuleGate.scan(rel, file.readText())
+            if (file.name == "AppDatabase.kt" || file.name == "AppMigrations.kt") {
+                violations += RuleGate.schema(root)
             }
+        } else {
+            sources.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .forEach { file ->
+                    violations += RuleGate.scan(file.relativeTo(root).invariantSeparatorsPath, file.readText())
+                }
+            violations += RuleGate.schema(root)
+        }
 
         if (violations.isEmpty()) {
             println("check-rules: 0 violations")
@@ -290,52 +334,126 @@ tasks.register("checkRules") {
 // сигнал (Lint UnusedResources, R8 usage.txt или ручная проверка вызовов).
 // ---------------------------------------------------------------------------
 
-fun dcKotlinFiles(root: java.io.File): List<java.io.File> =
-    if (!root.isDirectory) emptyList()
-    else root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-fun dcRelative(root: java.io.File, file: java.io.File): String =
-    file.relativeTo(root).path.replace('\\', '/')
-fun dcTokens(text: String): Map<String, Int> {
-    val counts = HashMap<String, Int>()
-    for (match in Regex("""\b[A-Za-z_][A-Za-z0-9_]*\b""").findAll(text)) {
-        counts[match.value] = (counts[match.value] ?: 0) + 1
+/** Хелперы аудита: объект, а не функции скрипта, — иначе задачи несовместимы с configuration cache. */
+object DeadCode {
+    fun dcKotlinFiles(root: java.io.File): List<java.io.File> =
+        if (!root.isDirectory) emptyList()
+        else root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    fun dcRelative(root: java.io.File, file: java.io.File): String =
+        file.relativeTo(root).path.replace('\\', '/')
+    fun dcTokens(text: String): Map<String, Int> {
+        val counts = HashMap<String, Int>()
+        for (match in Regex("""\b[A-Za-z_][A-Za-z0-9_]*\b""").findAll(text)) {
+            counts[match.value] = (counts[match.value] ?: 0) + 1
+        }
+        return counts
     }
-    return counts
-}
-/** Приблизительный баланс скобок: строки и комментарии не считаются. */
-fun dcBraceDelta(line: String): Int {
-    var delta = 0
-    var inString = false
-    var escaped = false
-    var index = 0
-    while (index < line.length) {
-        val char = line[index]
-        if (inString) {
-            if (escaped) escaped = false
-            else if (char == '\\') escaped = true
-            else if (char == '"') inString = false
-        } else {
-            when (char) {
-                '"' -> inString = true
-                '/' -> if (index + 1 < line.length && line[index + 1] == '/') return delta
-                '{' -> delta++
-                '}' -> delta--
+    /** Приблизительный баланс скобок: строки и комментарии не считаются. */
+    fun dcBraceDelta(line: String): Int {
+        var delta = 0
+        var inString = false
+        var escaped = false
+        var index = 0
+        while (index < line.length) {
+            val char = line[index]
+            if (inString) {
+                if (escaped) escaped = false
+                else if (char == '\\') escaped = true
+                else if (char == '"') inString = false
+            } else {
+                when (char) {
+                    '"' -> inString = true
+                    '/' -> if (index + 1 < line.length && line[index + 1] == '/') return delta
+                    '{' -> delta++
+                    '}' -> delta--
+                }
+            }
+            index++
+        }
+        return delta
+    }
+
+    fun dcPreviewRanges(lines: List<String>): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        val preview = Regex("""^\s*@(?:[\w.]+\.)?\w*Preview\b""")
+        val funLine = Regex("""\bfun\s""")
+        var index = 0
+        while (index < lines.size) {
+            if (preview.containsMatchIn(lines[index])) {
+                var end = index
+                while (end < lines.size && !funLine.containsMatchIn(lines[end])) end++
+                var depth = 0
+                var seen = false
+                while (end < lines.size) {
+                    depth += dcBraceDelta(lines[end])
+                    if (lines[end].contains('{')) seen = true
+                    if (seen && depth <= 0) break
+                    end++
+                }
+                ranges += index..end.coerceAtMost(lines.size - 1)
+                index = end + 1
+            } else {
+                index++
             }
         }
-        index++
+        return ranges
     }
-    return delta
-}
 
-fun dcPreviewRanges(lines: List<String>): List<IntRange> {
-    val ranges = mutableListOf<IntRange>()
-    val preview = Regex("""^\s*@(?:[\w.]+\.)?\w*Preview\b""")
-    val funLine = Regex("""\bfun\s""")
-    var index = 0
-    while (index < lines.size) {
-        if (preview.containsMatchIn(lines[index])) {
+    fun dcInRanges(ranges: List<IntRange>, line: Int): Boolean = ranges.any { line in it }
+
+    fun dcAnnotations(lines: List<String>, index: Int): String {
+        val parts = mutableListOf(lines[index])
+        var above = index - 1
+        while (above >= 0 && lines[above].trim().startsWith("@")) {
+            parts += lines[above]
+            above--
+        }
+        return parts.joinToString(" ")
+    }
+
+    fun dcLeadingDoc(lines: List<String>, index: Int): String {
+        val text = StringBuilder()
+        var above = index - 1
+        var blanks = 0
+        while (above >= 0) {
+            val line = lines[above].trim()
+            if (line.isEmpty()) {
+                if (++blanks > 1) break
+                above--
+                continue
+            }
+            if (line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) {
+                text.insert(0, line + " ")
+                above--
+                continue
+            }
+            break
+        }
+        return text.toString()
+    }
+
+    fun dcIsCommentOrImport(line: String): Boolean {
+        val text = line.trim()
+        return text.startsWith("//") || text.startsWith("*") ||
+            text.startsWith("/*") || text.startsWith("import ")
+    }
+
+    /** Все интерфейсы файла с телом: DAO и порты лежат пачками в одном файле. */
+    fun dcInterfaceBlocks(text: String): List<Pair<String, String>> {
+        val blocks = mutableListOf<Pair<String, String>>()
+        val lines = text.lines()
+        val declaration = Regex("""\binterface\s+([A-Z][A-Za-z0-9_]*)""")
+        var index = 0
+        while (index < lines.size) {
+            val match = declaration.find(lines[index])
+            if (match == null) {
+                index++
+                continue
+            }
             var end = index
-            while (end < lines.size && !funLine.containsMatchIn(lines[end])) end++
+            while (end < lines.size && !lines[end].contains('{')) end++
+            if (end >= lines.size) break
+            val start = end
             var depth = 0
             var seen = false
             while (end < lines.size) {
@@ -344,83 +462,12 @@ fun dcPreviewRanges(lines: List<String>): List<IntRange> {
                 if (seen && depth <= 0) break
                 end++
             }
-            ranges += index..end.coerceAtMost(lines.size - 1)
-            index = end + 1
-        } else {
-            index++
+            val last = end.coerceAtMost(lines.size - 1)
+            blocks += match.groupValues[1] to lines.subList(start, last + 1).joinToString("\n")
+            index = last + 1
         }
+        return blocks
     }
-    return ranges
-}
-
-fun dcInRanges(ranges: List<IntRange>, line: Int): Boolean = ranges.any { line in it }
-
-fun dcAnnotations(lines: List<String>, index: Int): String {
-    val parts = mutableListOf(lines[index])
-    var above = index - 1
-    while (above >= 0 && lines[above].trim().startsWith("@")) {
-        parts += lines[above]
-        above--
-    }
-    return parts.joinToString(" ")
-}
-
-fun dcLeadingDoc(lines: List<String>, index: Int): String {
-    val text = StringBuilder()
-    var above = index - 1
-    var blanks = 0
-    while (above >= 0) {
-        val line = lines[above].trim()
-        if (line.isEmpty()) {
-            if (++blanks > 1) break
-            above--
-            continue
-        }
-        if (line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) {
-            text.insert(0, line + " ")
-            above--
-            continue
-        }
-        break
-    }
-    return text.toString()
-}
-
-fun dcIsCommentOrImport(line: String): Boolean {
-    val text = line.trim()
-    return text.startsWith("//") || text.startsWith("*") ||
-        text.startsWith("/*") || text.startsWith("import ")
-}
-
-/** Все интерфейсы файла с телом: DAO и порты лежат пачками в одном файле. */
-fun dcInterfaceBlocks(text: String): List<Pair<String, String>> {
-    val blocks = mutableListOf<Pair<String, String>>()
-    val lines = text.lines()
-    val declaration = Regex("""\binterface\s+([A-Z][A-Za-z0-9_]*)""")
-    var index = 0
-    while (index < lines.size) {
-        val match = declaration.find(lines[index])
-        if (match == null) {
-            index++
-            continue
-        }
-        var end = index
-        while (end < lines.size && !lines[end].contains('{')) end++
-        if (end >= lines.size) break
-        val start = end
-        var depth = 0
-        var seen = false
-        while (end < lines.size) {
-            depth += dcBraceDelta(lines[end])
-            if (lines[end].contains('{')) seen = true
-            if (seen && depth <= 0) break
-            end++
-        }
-        val last = end.coerceAtMost(lines.size - 1)
-        blocks += match.groupValues[1] to lines.subList(start, last + 1).joinToString("\n")
-        index = last + 1
-    }
-    return blocks
 }
 
 tasks.register("deadCodeAudit") {
@@ -435,19 +482,19 @@ tasks.register("deadCodeAudit") {
         ?: "app/build/outputs/mapping/release/usage.txt"
 
     doLast {
-        val mainFiles = dcKotlinFiles(main)
-        val testFiles = dcKotlinFiles(test)
+        val mainFiles = DeadCode.dcKotlinFiles(main)
+        val testFiles = DeadCode.dcKotlinFiles(test)
         val mainLines = mainFiles.associateWith { it.readLines() }
-        val previews = mainLines.mapValues { (_, lines) -> dcPreviewRanges(lines) }
+        val previews = mainLines.mapValues { (_, lines) -> DeadCode.dcPreviewRanges(lines) }
         val mainBlob = mainFiles.joinToString("\n") { it.readText() }
         val testBlob = testFiles.joinToString("\n") { it.readText() }
         val mainWithoutPreview = mainLines.entries.joinToString("\n") { (file, lines) ->
             val ranges = previews.getValue(file)
-            lines.filterIndexed { index, _ -> !dcInRanges(ranges, index) }.joinToString("\n")
+            lines.filterIndexed { index, _ -> !DeadCode.dcInRanges(ranges, index) }.joinToString("\n")
         }
-        val mainCounts = dcTokens(mainBlob)
-        val previewlessCounts = dcTokens(mainWithoutPreview)
-        val testCounts = dcTokens(testBlob)
+        val mainCounts = DeadCode.dcTokens(mainBlob)
+        val previewlessCounts = DeadCode.dcTokens(mainWithoutPreview)
+        val testCounts = DeadCode.dcTokens(testBlob)
 
         val sections = linkedMapOf(
             "UNREFERENCED" to mutableListOf<String>(),
@@ -475,20 +522,20 @@ tasks.register("deadCodeAudit") {
         for (file in mainFiles) {
             val lines = mainLines.getValue(file)
             val ranges = previews.getValue(file)
-            val rel = dcRelative(root, file)
+            val rel = DeadCode.dcRelative(root, file)
             val fpPath = rel.contains("/dto/") || rel.contains("/entity/")
             for (index in lines.indices) {
                 val line = lines[index]
                 val match = declaration.find(line) ?: continue
                 if (overrideLine.containsMatchIn(line)) continue
-                if (dcInRanges(ranges, index)) continue
+                if (DeadCode.dcInRanges(ranges, index)) continue
                 val kind = match.groupValues[1]
                 val name = match.groupValues[2]
                 if (name in skipNames) continue
-                val annotations = dcAnnotations(lines, index)
+                val annotations = DeadCode.dcAnnotations(lines, index)
                 if (frameworkAnnotation.containsMatchIn(annotations)) continue
                 val seamDoc = annotations.contains("@VisibleForTesting") ||
-                    dcLeadingDoc(lines, index).contains("test seam", ignoreCase = true)
+                    DeadCode.dcLeadingDoc(lines, index).contains("test seam", ignoreCase = true)
                 val mainCount = mainCounts[name] ?: 0
                 val previewlessCount = previewlessCounts[name] ?: 0
                 val testCount = testCounts[name] ?: 0
@@ -524,9 +571,9 @@ tasks.register("deadCodeAudit") {
             main.resolve("ru/procoins/reborn/data/local/dao"),
         )
         val allBlob = mainBlob + "\n" + testBlob
-        for (file in apiDirs.filter { it.isDirectory }.flatMap { dcKotlinFiles(it) }) {
-            val rel = dcRelative(root, file)
-            for ((type, block) in dcInterfaceBlocks(file.readText())) {
+        for (file in apiDirs.filter { it.isDirectory }.flatMap { DeadCode.dcKotlinFiles(it) }) {
+            val rel = DeadCode.dcRelative(root, file)
+            for ((type, block) in DeadCode.dcInterfaceBlocks(file.readText())) {
                 val receivers = linkedSetOf<String>()
                 Regex("""\b([a-z][A-Za-z0-9_]*)\s*:\s*${Regex.escape(type)}\b""")
                     .findAll(allBlob)
@@ -687,7 +734,7 @@ tasks.register("deadCodeAudit") {
                     val name = element.getAttribute("name")
                     if (name.isEmpty()) continue
                     val key = type + "/" + name
-                    if (!declared.containsKey(key)) declared[key] = dcRelative(root, xmlFile)
+                    if (!declared.containsKey(key)) declared[key] = DeadCode.dcRelative(root, xmlFile)
                 }
             }
         }
@@ -742,10 +789,10 @@ tasks.register("deadChecks") {
                 "guard пропускает withContext+Room в tagNamesFor и чтение сессии в createAll",
         )
         var count = 0
-        for (file in dcKotlinFiles(main)) {
-            val rel = dcRelative(root, file)
+        for (file in DeadCode.dcKotlinFiles(main)) {
+            val rel = DeadCode.dcRelative(root, file)
             file.readLines().forEachIndexed { index, line ->
-                if (dcIsCommentOrImport(line)) return@forEachIndexed
+                if (DeadCode.dcIsCommentOrImport(line)) return@forEachIndexed
                 for ((id, regex, message) in patterns) {
                     if (accepted.containsKey(rel + "#" + id)) continue
                     if (regex.containsMatchIn(line)) {
@@ -766,148 +813,121 @@ tasks.register("deadChecks") {
 
 // ---------------------------------------------------------------------------
 // Дубли-гейт (AGENTS.md §5, правило трёх §9): сигнатуры клонов общих UI-юнитов.
-// Порт движка из portable duplication-kit (dev/tools/duplication-kit): та же
-// логика, те же сигнатуры, те же фикстуры (dev/checks/fixtures/ui-duplication) —
-// один вердикт на Windows и Linux. Самотест сигнатур — checkDuplicationSignatures,
-// он входит в checkRules через dependsOn.
+// Единственная таблица — dev/checks/ui-duplication-signatures.json (её же читает
+// .dsh/hooks/scan-ui-duplication.ps1). Фикстуры — dev/checks/fixtures/ui-duplication.
+// Самотест checkDuplicationSignatures входит в checkRules через dependsOn.
+// Перед сканом задача вызывает DupGate.load: объект не читает файл при конфигурации.
 // ---------------------------------------------------------------------------
 
-class DupSignature(
-    val id: String,
-    val kind: String, // "text" — Re по файлу без комментариев/импортов; "fun" — Require/Forbid в одной top-level функции
-    val re: Regex? = null,
-    val require: List<Regex> = emptyList(),
-    val forbid: List<Regex> = emptyList(),
-    val allow: Map<String, String> = emptyMap(), // путь -> причина (причина обязательна, файл должен существовать)
-    val msg: String,
-)
+object DupGate {
+    class DupSignature(
+        val id: String,
+        val kind: String, // "text" — Re по файлу без комментариев/импортов; "fun" — Require/Forbid в одной top-level функции
+        val re: Regex? = null,
+        val require: List<Regex> = emptyList(),
+        val forbid: List<Regex> = emptyList(),
+        val allow: Map<String, String> = emptyMap(), // путь -> причина (причина обязательна, файл должен существовать)
+        val msg: String,
+    )
 
-val dupSignatures = listOf(
-    DupSignature(
-        id = "screen-shell-clone",
-        kind = "fun",
-        require = listOf(Regex("""\bScaffold\s*\("""), Regex("""\btopBar\s*=""")),
-        allow = mapOf(
-            "app/src/main/java/ru/procoins/reborn/ui/components/AppScreenScaffold.kt" to
-                "IS the shared screen shell (Scaffold + topBar + snackbar + insets)",
-        ),
-        msg = "screen shell assembled by hand -> use AppScreenScaffold(title, onBack, snackbarHostState, content)",
-    ),
-    DupSignature(
-        id = "tab-shell-clone",
-        kind = "fun",
-        require = listOf(
-            Regex("""\bScaffold\s*\("""),
-            Regex("""\bcontentWindowInsets\s*=\s*WindowInsets\s*\(\s*0\s*\)"""),
-            Regex("""\bconsumeWindowInsets\s*\("""),
-        ),
-        allow = mapOf(
-            "app/src/main/java/ru/procoins/reborn/ui/navigation/AppNav.kt" to
-                "IS the tab shell (MainScaffold: WindowInsets(0) + consumeWindowInsets + floating toolbar)",
-        ),
-        msg = "tab shell assembled by hand -> screens live inside MainScaffold, no own Scaffold",
-    ),
-    DupSignature(
-        id = "ime-insets-inline",
-        kind = "text",
-        re = Regex("""inner\.calculate(?:Top|Bottom)Padding\(\)\s*\+"""),
-        allow = mapOf(
-            "app/src/main/java/ru/procoins/reborn/ui/components/AppInsets.kt" to
-                "defines appContentPadding / tabContentPadding - the single place content insets are composed",
-        ),
-        msg = "content insets assembled by hand -> use appContentPadding(inner) / tabContentPadding(inner)",
-    ),
-    DupSignature(
-        id = "labeled-field-clone",
-        kind = "fun",
-        require = listOf(Regex("""\bFieldLabel\s*\("""), Regex("""\bBasicTextField\s*\(""")),
-        allow = mapOf(
-            "app/src/main/java/ru/procoins/reborn/ui/components/AppFields.kt" to
-                "defines AppTextField / FieldLabel - the single label + slot pair",
-        ),
-        msg = "label + field pair assembled by hand -> use AppTextField(label, value, onValueChange)",
-    ),
-    DupSignature(
-        id = "chip-row-clone",
-        kind = "fun",
-        require = listOf(Regex("""\bFilterChip\s*\(""")),
-        allow = mapOf(
-            "app/src/main/java/ru/procoins/reborn/ui/components/AppChipRow.kt" to
-                "defines AppChipRow - the single FilterChip row",
-        ),
-        msg = "FilterChip row assembled by hand -> use AppChipRow(options, selected, onSelected)",
-    ),
-    DupSignature(
-        id = "search-field-clone",
-        kind = "fun",
-        require = listOf(
-            Regex("""\bIcons\.(?:Filled|Outlined|Rounded|Sharp|TwoTone)\.Search\b"""),
-            Regex("""\bBasicTextField\s*\("""),
-        ),
-        allow = mapOf(
-            "app/src/main/java/ru/procoins/reborn/ui/components/AppSearchField.kt" to
-                "defines AppSearchField - the single search pill (icon + BasicTextField)",
-        ),
-        msg = "search field assembled by hand -> use AppSearchField(value, onValueChange, placeholder)",
-    ),
-)
+    private var ready = false
+    var dupSignatures: List<DupSignature> = emptyList()
+        private set
 
-// Комментарии и импорты затираются пробелами, переводы строк сохраняются — номера строк
-// совпадают с файлом. Строки и символьные литералы не трогаются: "http://x" не комментарий.
-val dupNoiseRe = Regex("""\"\"\"[\s\S]*?\"\"\"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*[\s\S]*?\*/|(?m)^[ \t]*(?:import|package)\s[^\n]*""")
-
-fun dupScanText(raw: String): String {
-    val text = raw.replace("\r\n", "\n")
-    return dupNoiseRe.replace(text) { m ->
-        val first = m.value.firstOrNull() ?: ' '
-        if (first == '"' || first == '\'') m.value
-        else m.value.map { if (it == '\n') '\n' else ' ' }.joinToString("")
-    }
-}
-
-fun dupLineAt(text: String, index: Int): Int = text.substring(0, index).count { it == '\n' } + 1
-
-val dupTopFunRe = Regex("""(?m)^(?:(?:private|internal|public|inline)\s+)*fun\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?(\w+)""")
-
-fun dupFunChunks(text: String): List<Pair<String, String>> {
-    val matches = dupTopFunRe.findAll(text).toList()
-    return matches.mapIndexed { k, m ->
-        val end = if (k + 1 < matches.size) matches[k + 1].range.first else text.length
-        m.groupValues[1] to text.substring(m.range.first, end)
-    }
-}
-
-fun dupChunkHit(require: List<Regex>, forbid: List<Regex>, body: String): Boolean =
-    require.all { it.containsMatchIn(body) } && forbid.none { it.containsMatchIn(body) }
-
-// Формат попаданий: «путь:строка - [id] msg» (text) / «путь (fun имя) - [id] msg» (fun).
-fun dupScan(display: String, rel: String, raw: String): List<String> {
-    val hits = mutableListOf<String>()
-    val text = dupScanText(raw)
-    for (sig in dupSignatures) {
-        if (sig.allow.containsKey(rel)) continue
-        if (sig.kind == "text") {
-            sig.re!!.findAll(text).forEach { m ->
-                hits += display + ":" + dupLineAt(text, m.range.first) + " - [" + sig.id + "] " + sig.msg
+    fun load(file: File) {
+        @Suppress("UNCHECKED_CAST")
+        val rows = groovy.json.JsonSlurper().parse(file) as List<Map<String, Any?>>
+        dupSignatures = rows.map { row ->
+            fun strings(key: String): List<String> {
+                val value = row[key] ?: return emptyList()
+                return (value as List<*>).map { it.toString() }
             }
-        } else {
-            for ((name, body) in dupFunChunks(text)) {
-                if (dupChunkHit(sig.require, sig.forbid, body)) {
-                    hits += display + " (fun " + name + ") - [" + sig.id + "] " + sig.msg
+            val allowRaw = row["allow"]
+            val allow = if (allowRaw is Map<*, *>) {
+                allowRaw.entries.associate { it.key.toString() to it.value.toString() }
+            } else {
+                emptyMap()
+            }
+            DupSignature(
+                id = row["id"].toString(),
+                kind = row["kind"].toString(),
+                re = (row["re"] as? String)?.let(::Regex),
+                require = strings("require").map(::Regex),
+                forbid = strings("forbid").map(::Regex),
+                allow = allow,
+                msg = row["msg"].toString(),
+            )
+        }
+        ready = true
+    }
+
+    private fun signatures(): List<DupSignature> {
+        if (!ready) {
+            throw GradleException("DupGate.load: сначала прочитать dev/checks/ui-duplication-signatures.json")
+        }
+        return dupSignatures
+    }
+
+    // Комментарии и импорты затираются пробелами, переводы строк сохраняются — номера строк
+    // совпадают с файлом. Строки и символьные литералы не трогаются: "http://x" не комментарий.
+    val dupNoiseRe = Regex("""\"\"\"[\s\S]*?\"\"\"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*[\s\S]*?\*/|(?m)^[ \t]*(?:import|package)\s[^\n]*""")
+
+    fun dupScanText(raw: String): String {
+        val text = raw.replace("\r\n", "\n")
+        return dupNoiseRe.replace(text) { m ->
+            val first = m.value.firstOrNull() ?: ' '
+            if (first == '"' || first == '\'') m.value
+            else m.value.map { if (it == '\n') '\n' else ' ' }.joinToString("")
+        }
+    }
+
+    fun dupLineAt(text: String, index: Int): Int = text.substring(0, index).count { it == '\n' } + 1
+
+    val dupTopFunRe = Regex("""(?m)^(?:(?:private|internal|public|inline)\s+)*fun\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?(\w+)""")
+
+    fun dupFunChunks(text: String): List<Pair<String, String>> {
+        val matches = dupTopFunRe.findAll(text).toList()
+        return matches.mapIndexed { k, m ->
+            val end = if (k + 1 < matches.size) matches[k + 1].range.first else text.length
+            m.groupValues[1] to text.substring(m.range.first, end)
+        }
+    }
+
+    fun dupChunkHit(require: List<Regex>, forbid: List<Regex>, body: String): Boolean =
+        require.all { it.containsMatchIn(body) } && forbid.none { it.containsMatchIn(body) }
+
+    // Формат попаданий: «путь:строка - [id] msg» (text) / «путь (fun имя) - [id] msg» (fun).
+    fun dupScan(display: String, rel: String, raw: String): List<String> {
+        val hits = mutableListOf<String>()
+        val text = dupScanText(raw)
+        for (sig in signatures()) {
+            if (sig.allow.containsKey(rel)) continue
+            if (sig.kind == "text") {
+                sig.re!!.findAll(text).forEach { m ->
+                    hits += display + ":" + dupLineAt(text, m.range.first) + " - [" + sig.id + "] " + sig.msg
+                }
+            } else {
+                for ((name, body) in dupFunChunks(text)) {
+                    if (dupChunkHit(sig.require, sig.forbid, body)) {
+                        hits += display + " (fun " + name + ") - [" + sig.id + "] " + sig.msg
+                    }
                 }
             }
         }
+        return hits
     }
-    return hits
 }
 
 tasks.register("checkDuplicationSignatures") {
     group = "verification"
     description = "Самотест сигнатур дублей: фикстуры dev/checks/fixtures/ui-duplication."
 
+    val root = layout.projectDirectory.asFile
     val fixtureDir = layout.projectDirectory.dir("dev/checks/fixtures/ui-duplication").asFile
+    val signatures = layout.projectDirectory.file("dev/checks/ui-duplication-signatures.json").asFile
 
     doLast {
+        DupGate.load(signatures)
         val fixtures = fixtureDir.listFiles { f -> f.isFile && f.name.endsWith(".kt.txt") }
             ?.sortedBy { it.name } ?: emptyList()
         val failures = mutableListOf<String>()
@@ -922,7 +942,7 @@ tasks.register("checkDuplicationSignatures") {
             }
             val expected = expect.groupValues[1].split(',')
                 .map { it.trim() }.filter { it.isNotEmpty() && it != "none" }.sorted()
-            val hits = dupScan(f.name, "fixtures/" + f.name, text)
+            val hits = DupGate.dupScan(f.name, "fixtures/" + f.name, text)
             val actual = hits.mapNotNull { idRe.find(it)?.groupValues?.get(1) }.sorted()
             covered += actual
             if (expected.joinToString(",") != actual.joinToString(",")) {
@@ -930,11 +950,11 @@ tasks.register("checkDuplicationSignatures") {
                 hits.forEach { failures += "    " + it }
             }
         }
-        for (sig in dupSignatures) {
+        for (sig in DupGate.dupSignatures) {
             if (sig.id !in covered) failures += "signature '" + sig.id + "' has no positive fixture"
             for ((path, reason) in sig.allow) {
                 if (reason.isBlank()) failures += "signature '" + sig.id + "' allowlists '" + path + "' without a reason"
-                if (!projectDir.resolve(path).isFile) {
+                if (!root.resolve(path).isFile) {
                     failures += "signature '" + sig.id + "' allowlists a missing file: " + path
                 }
             }
@@ -943,13 +963,66 @@ tasks.register("checkDuplicationSignatures") {
             failures.forEach(::println)
             throw GradleException("check-duplication-signatures: FAIL (" + failures.size + " problem(s), " + fixtures.size + " fixture(s))")
         }
-        println("check-duplication-signatures: OK (" + fixtures.size + " fixtures, " + dupSignatures.size + " signatures)")
+        println("check-duplication-signatures: OK (" + fixtures.size + " fixtures, " + DupGate.dupSignatures.size + " signatures)")
+    }
+}
+
+tasks.register("scanUiDuplication") {
+    group = "verification"
+    description = "Дубли-гейт: -PdupPath=<файл>, -PdupGitDiff или весь app/src/main. Таблица — ui-duplication-signatures.json."
+
+    val root = layout.projectDirectory.asFile
+    val signatures = layout.projectDirectory.file("dev/checks/ui-duplication-signatures.json").asFile
+    val dupPath = providers.gradleProperty("dupPath").orNull
+    val gitDiff = providers.gradleProperty("dupGitDiff").isPresent
+
+    doLast {
+        DupGate.load(signatures)
+        val files = mutableListOf<File>()
+        if (dupPath != null) {
+            val given = File(dupPath)
+            files += if (given.isAbsolute) given else root.resolve(dupPath)
+        } else if (gitDiff) {
+            val names = linkedSetOf<String>()
+            val queries = listOf(
+                arrayOf("diff", "--name-only", "HEAD", "--", "app/src/main"),
+                arrayOf("diff", "--cached", "--name-only", "--", "app/src/main"),
+                arrayOf("ls-files", "--others", "--exclude-standard", "--", "app/src/main"),
+            )
+            for (args in queries) {
+                ChangeBudget.git(root, *args).orEmpty().lineSequence()
+                    .filter { it.endsWith(".kt") }
+                    .forEach { names += it }
+            }
+            names.sorted().forEach { files += root.resolve(it) }
+        } else {
+            val sources = root.resolve("app/src/main")
+            if (sources.isDirectory) {
+                sources.walkTopDown()
+                    .filter { it.isFile && it.extension == "kt" }
+                    .sortedBy { it.invariantSeparatorsPath }
+                    .forEach { files += it }
+            }
+        }
+        val hits = mutableListOf<String>()
+        for (file in files) {
+            if (!file.isFile) continue
+            val rel = file.relativeTo(root).invariantSeparatorsPath
+            val text = file.readText()
+            if (!text.contains("@Composable")) continue
+            hits += DupGate.dupScan(rel, rel, text)
+        }
+        if (hits.isEmpty()) {
+            println("scan-ui-duplication: 0 hits")
+        } else {
+            hits.forEach(::println)
+            throw GradleException("scan-ui-duplication: hits " + hits.size)
+        }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Аудит копипаста (PMD CPD, по токенам) — тот же артефакт, что в portable
-// duplication-kit (scan-cpd.ps1): pmd-dist 7.30.0, кэш в ~/.gradle. Кластеры —
+// Аудит копипаста (PMD CPD, по токенам): pmd-dist 7.30.0, кэш в ~/.gradle. Кластеры —
 // кандидаты, не гейт; -PcpdFailOnHits валит сборку для CI. Другие параметры:
 // -PcpdSourceDir, -PcpdMinTokens, -PcpdTop, -PcpdExclude (список через запятую).
 // ---------------------------------------------------------------------------
@@ -969,7 +1042,6 @@ val pmdTool = configurations.create("pmdTool") {
 }
 
 dependencies {
-    // Версия синхронизирована с dev/tools/duplication-kit (scan-cpd.ps1).
     add(pmdTool.name, "net.sourceforge.pmd:pmd-dist:7.30.0")
 }
 
@@ -1043,5 +1115,102 @@ tasks.register<JavaExec>("cpdAudit") {
         clusters.take(top).forEach { println(it.text) }
         println("cpdAudit: " + clusters.size + " cluster(s) >= " + minTokens + " tokens; report " + reportFile.path)
         if (failOnHits) throw GradleException("cpdAudit: " + clusters.size + " cluster(s) with -PcpdFailOnHits")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Бюджет change-set (AGENTS.md §9): ≤ 12 файлов кода и ресурсов, ≤ 400 строк
+// (добавленные + удалённые), ≤ 4 новых .kt. Не считаются: app/schemas/*.json,
+// *.md и материалы dev/ кроме dev/checks и dev/tools (документы, дизайн, прототип).
+// База: незакоммиченное против HEAD, на чистом дереве — последний коммит (HEAD~1);
+// -PbudgetBase=<ref> — против произвольной ревизии (например, origin/main).
+// ---------------------------------------------------------------------------
+
+object ChangeBudget {
+    const val MAX_FILES = 12
+    const val MAX_LINES = 400
+    const val MAX_NEW_KT = 4
+
+    class Change(val path: String, val lines: Int, val added: Boolean)
+
+    fun counted(path: String): Boolean =
+        !path.startsWith("app/schemas/") && !path.endsWith(".md") &&
+            (!path.startsWith("dev/") || path.startsWith("dev/checks/") || path.startsWith("dev/tools/"))
+
+    fun git(root: File, vararg args: String): String? {
+        // stderr отдельно: предупреждение git про CRLF иначе попадает в --numstat.
+        val process = ProcessBuilder(listOf("git") + args).directory(root).start()
+        val out = process.inputStream.bufferedReader().use { it.readText() }
+        process.errorStream.bufferedReader().use { it.readText() }
+        return if (process.waitFor() == 0) out else null
+    }
+
+    /** Изменения против [base]; `null` — коммит против родителя. */
+    fun changes(root: File, base: String?, commit: Boolean): List<Change> {
+        val range = if (commit) arrayOf("HEAD~1", "HEAD") else arrayOf(base ?: "HEAD")
+        val added = git(root, "diff", "--no-renames", "--name-only", "--diff-filter=A", *range)
+            .orEmpty().lines().filter { it.isNotBlank() }.toSet()
+        val tracked = git(root, "diff", "--no-renames", "--numstat", *range)
+            ?: throw GradleException("checkChangeBudget: git diff ${range.joinToString(" ")} не выполнился")
+        val result = tracked.lines().filter { it.isNotBlank() }.mapNotNull { line ->
+            val parts = line.split('\t')
+            if (parts.size < 3) return@mapNotNull null
+            val path = parts[2]
+            Change(path, (parts[0].toIntOrNull() ?: 0) + (parts[1].toIntOrNull() ?: 0), path in added)
+        }.toMutableList()
+        if (!commit) {
+            git(root, "ls-files", "--others", "--exclude-standard").orEmpty().lines()
+                .filter { it.isNotBlank() }
+                .forEach { path ->
+                    val file = root.resolve(path)
+                    val lines = runCatching { file.readLines().size }.getOrDefault(0)
+                    result += Change(path, lines, true)
+                }
+        }
+        return result
+    }
+}
+
+tasks.register("checkChangeBudget") {
+    group = "verification"
+    description = "Бюджет change-set (AGENTS.md §9): файлы, строки, новые .kt."
+
+    val root = layout.projectDirectory.asFile
+    val base = providers.gradleProperty("budgetBase").orNull
+
+    doLast {
+        val dirty = base == null &&
+            !ChangeBudget.git(root, "status", "--porcelain").isNullOrBlank()
+        val commit = base == null && !dirty
+        if (commit && ChangeBudget.git(root, "rev-parse", "--verify", "-q", "HEAD~1") == null) {
+            println("checkChangeBudget: у HEAD нет родителя — сравнивать не с чем")
+            return@doLast
+        }
+        val what = when {
+            base != null -> "дерево против $base"
+            dirty -> "незакоммиченное против HEAD"
+            else -> "последний коммит (HEAD~1..HEAD)"
+        }
+        val all = ChangeBudget.changes(root, base, commit)
+        val counted = all.filter { ChangeBudget.counted(it.path) }
+        val lines = counted.sumOf { it.lines }
+        val newKt = counted.count { it.added && it.path.endsWith(".kt") }
+
+        println("checkChangeBudget: $what")
+        counted.sortedBy { it.path }.forEach { println("  ${if (it.added) "+" else " "} ${it.path}  ${it.lines}") }
+        val skipped = all.size - counted.size
+        if (skipped > 0) println("  (не считаются: $skipped — схемы, документы, дизайн)")
+
+        val failures = mutableListOf<String>()
+        if (counted.size > ChangeBudget.MAX_FILES) failures += "файлов ${counted.size} > ${ChangeBudget.MAX_FILES}"
+        if (lines > ChangeBudget.MAX_LINES) failures += "строк $lines > ${ChangeBudget.MAX_LINES}"
+        if (newKt > ChangeBudget.MAX_NEW_KT) failures += "новых .kt $newKt > ${ChangeBudget.MAX_NEW_KT}"
+        println(
+            "checkChangeBudget: файлов ${counted.size}/${ChangeBudget.MAX_FILES}, строк $lines/${ChangeBudget.MAX_LINES}, " +
+                "новых .kt $newKt/${ChangeBudget.MAX_NEW_KT}",
+        )
+        if (failures.isNotEmpty()) {
+            throw GradleException("checkChangeBudget: change-set больше бюджета §9 — ${failures.joinToString("; ")}; разбейте на несколько")
+        }
     }
 }

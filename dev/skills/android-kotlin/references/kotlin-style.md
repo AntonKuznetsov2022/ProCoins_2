@@ -71,18 +71,19 @@ Prefer an early return or a local `val`.
   `lifecycleScope`, `rememberCoroutineScope`, or an injected `CoroutineScope` for
   application-wide work. `GlobalScope` is banned — it outlives the screen and cannot be
   cancelled.
-- Inject dispatchers, do not hardcode them:
-  `class Repo @Inject constructor(@IoDispatcher private val io: CoroutineDispatcher)`.
-  This is what makes `runTest` deterministic.
+- Inject dispatchers, do not hardcode them. This repository has no Hilt and no
+  `@IoDispatcher`: take the dispatcher the way `AppContainer` already passes dependencies,
+  or a constructor parameter a test can replace. Do not add Hilt to get a qualifier.
 - A `suspend` function must be main-safe: it may be called from `Dispatchers.Main` and must
   move blocking work itself (`withContext(io)`), rather than requiring callers to know.
 - `withContext` for a blocking boundary (disk, network, cursor). `flowOn` to move a whole
   flow's upstream, never `withContext` inside a `flow { }` builder around `emit`.
-- `StateFlow` for current-value state, cold `Flow` for streams. One-shot UI effects belong in
-  state (a nullable message cleared by an acknowledgement), not in a `Channel`; if the project
-  already uses `Channel<Event>`, match it rather than mixing patterns in one feature.
-- Every `Flow` exposed to the UI gets `stateIn(scope, SharingStarted.WhileSubscribed(5_000),
-  initial)` or is collected with `collectAsStateWithLifecycle()`.
+- `StateFlow` for current-value state, cold `Flow` for streams. In this repository a one-shot
+  UI effect is `UiEffect` on `MutableSharedFlow(replay = 0)`, not a nullable message in state
+  and not a `Channel`. Do not mix the two in one screen.
+- A screen's sealed state is written in `init` and exposed with `asStateFlow()`.
+  `stateIn(..., WhileSubscribed(5_000), ...)` is only for a simple derived flow.
+  Collect in Compose with `collectAsStateWithLifecycle()`.
 - Cancellation is cooperative: no `while (true)` without `ensureActive()` or a suspending
   call; never swallow `CancellationException`.
 

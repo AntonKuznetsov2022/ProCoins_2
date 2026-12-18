@@ -48,11 +48,10 @@ toolchain.
 
 ## Two accepted UI shapes — never mix them
 
-- **State-only (default):** the ViewModel exposes `StateFlow<UiState>`; navigation is UI logic
-  (`onNavigate` lambdas, `dropUnlessResumed`); a transient message is `String?` state cleared by
-  an acknowledgement. This is what current official guidance recommends.
-- **MVI:** `UiState` + `UiEvent` (single `handleEvent`) + `UiEffect` delivered as
-  `SharedFlow(replay = 0)` and collected once in `LaunchedEffect`. Older but widespread.
+- **State-only:** the ViewModel exposes `StateFlow<UiState>`; a transient message is `String?`
+  cleared by an acknowledgement. Use it only when the overlay names it.
+- **MVI (this repository, `AGENTS.md` §4):** `UiState` + `UiEvent` (single `handleEvent`) +
+  `UiEffect` as `SharedFlow(replay = 0)`, collected once. Screen state is written in `init`.
 
 Pick whatever the project overlay says. Do not introduce the second shape into a feature that
 already uses the first, and do not call the MVI variant an anti-pattern — it is a documented
@@ -92,43 +91,43 @@ one decides what the surface looks like.
 
 ## Shape of the code you write
 
-```kotlin
-// data → domain → ui, one direction only.
-class OrdersRepositoryImpl @Inject constructor(
-    private val dao: OrdersDao,
-    private val api: OrdersApi,
-    @IoDispatcher private val io: CoroutineDispatcher,
-) : OrdersRepository {
-    override fun observeOrders(): Flow<List<Order>> = dao.observeAll().map { it.toDomain() }
+In **this** repository the overlay is `dev/AGENTS.md`. Copy the neighbouring screen, not a
+generic sample. ProCoins 2 is manual `AppContainer` + `appViewModel`, MVI (`handleEvent`,
+`UiEffect` via `MutableSharedFlow(replay = 0)`), screen state assembled in `init` — not
+`stateIn`. Hilt is not a dependency.
 
-    override suspend fun refresh(): Outcome<Unit> = withContext(io) {
-        try {
-            dao.upsertAll(api.fetchOrders().map { it.toEntity() })
-            Outcome.Success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            Outcome.Failure(Outcome.Error.Network)
+```kotlin
+class BudgetViewModel(
+    private val observeBudget: ObserveBudgetUseCase,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow<BudgetUiState>(BudgetUiState.Loading)
+    val uiState: StateFlow<BudgetUiState> = _uiState.asStateFlow()
+
+    private val _effects = MutableSharedFlow<BudgetUiEffect>(replay = 0)
+    val effects: SharedFlow<BudgetUiEffect> = _effects.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            observeBudget().collect { snapshot ->
+                _uiState.value = BudgetUiState.Content(snapshot)
+            }
         }
     }
-}
 
-@HiltViewModel
-class OrdersViewModel @Inject constructor(
-    private val repository: OrdersRepository,
-) : ViewModel() {
-    val uiState: StateFlow<OrdersUiState> = repository.observeOrders()
-        .map { orders -> if (orders.isEmpty()) OrdersUiState.Empty else OrdersUiState.Content(orders) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrdersUiState.Loading)
+    fun handleEvent(event: BudgetUiEvent) { /* every user action, one function */ }
 }
 
 @Composable
-fun OrdersScreen(state: OrdersUiState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Scaffold(modifier = modifier) { padding ->
-        when (state) { /* Loading / Empty / Content / Error — exhaustive, no else */ }
-    }
+fun BudgetRoute(modifier: Modifier = Modifier) {
+    val viewModel = appViewModel { container -> BudgetViewModel(container.observeBudget) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    BudgetScreen(state, viewModel::handleEvent, modifier)
 }
 ```
+
+Before editing: read the file you will change and one sibling that already does the same job.
+After editing: run the task the overlay names (`dev/tools/quick-check.sh` or the single test
+class). Do not report the change as done from a reading of the diff alone.
 
 ## Anti-patterns that mean "rewrite this"
 
@@ -141,7 +140,9 @@ fun OrdersScreen(state: OrdersUiState, onRetry: () -> Unit, modifier: Modifier =
 | A transient message kept forever in state | `userMessage: String?` + `messageShown()` acknowledgement from the UI |
 | `Channel<Event>` introduced into a state-only feature | Follow the project: MVI effects, or state + acknowledgement — never both |
 | `catch (e: Exception)` in a ViewModel | catch expected failures, rethrow cancellation |
-| Strings, colors, dimensions inlined | resources + `MaterialTheme` |
+| `@HiltViewModel`, `hiltViewModel()`, `@Inject` in this repo | `appViewModel { }` and `AppContainer` (`AGENTS.md` §3) |
+| Screen state built with `stateIn` | `MutableStateFlow` written from `init`, exposed with `asStateFlow()` |
+| Strings, colors, dimensions inlined | `strings.xml`, `dimens.xml`, `AppType` — not `MaterialTheme.typography` in screens |
 | A feature module importing another feature's impl | depend on `:feature:x:api` |
 | `kapt`, `kotlin-android`, `kotlinOptions` | `ksp`, nothing, `kotlin { compilerOptions { } }` |
 

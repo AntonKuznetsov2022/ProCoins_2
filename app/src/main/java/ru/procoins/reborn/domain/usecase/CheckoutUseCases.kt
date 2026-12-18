@@ -3,6 +3,7 @@ package ru.procoins.reborn.domain.usecase
 import kotlinx.coroutines.CancellationException
 import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppError
+import ru.procoins.reborn.domain.model.Category
 import ru.procoins.reborn.domain.model.CheckoutEntry
 import ru.procoins.reborn.domain.model.CheckoutSaveResult
 import ru.procoins.reborn.domain.model.Dates
@@ -39,44 +40,30 @@ class SaveCheckoutUseCase(private val ledger: LedgerRepository) {
         kind: TransactionKind = TransactionKind.Expense,
         tagIds: Set<String> = emptySet(),
     ): CheckoutSaveResult {
-        validateCheckout(accountId, date, description, entries)?.let {
-            return CheckoutSaveResult.Invalid(it)
-        }
-        val normalizedDate = Dates.parseUserDate(date)
-            ?: return CheckoutSaveResult.Invalid(TransactionValidation.DateInvalid)
-        val categories = ledger.categoriesSnapshot().associateBy { it.id }
-        if (categories[accountId] == null) {
-            return CheckoutSaveResult.Invalid(TransactionValidation.AccountMissing)
+        val context = when (
+            val prepared = prepareCheckout(ledger, accountId, date, description, entries)
+        ) {
+            is CheckoutPreparation.Invalid -> return CheckoutSaveResult.Invalid(prepared.reason)
+            is CheckoutPreparation.Ready -> prepared
         }
 
         val groupId = if (entries.size > 1) System.currentTimeMillis().toString() else NO_SPLIT
 
         return try {
-            val prepared = entries.mapNotNull { entry ->
+            val built = entries.mapNotNull { entry ->
                 TransactionFactory.build(
-                    draft = NewTransaction(
-                        kind = kind,
-                        amount = entry.amount,
-                        currency = currency,
-                        categoryId = entry.categoryId,
-                        accountId = if (kind == TransactionKind.Income) "" else accountId,
-                        destinationId = if (kind == TransactionKind.Income) accountId else "",
-                        subcategoryId = entry.subcategoryId,
-                        description = checkoutDescription(entry, description),
-                        date = normalizedDate,
-                        time = "",
-                    ),
+                    draft = checkoutDraft(kind, accountId, context.date, description, currency, entry),
                     id = "",
                     uid = "",
-                    categories = categories,
+                    categories = context.categories,
                     rates = rates,
                     time = "",
                 )?.copy(idSplit = groupId)
             }
-            if (prepared.size != entries.size) {
+            if (built.size != entries.size) {
                 CheckoutSaveResult.Invalid(TransactionValidation.CategoryMissing)
             } else {
-                val ids = ledger.createAll(prepared)
+                val ids = ledger.createAll(built)
                 // Метка покупки — общая для всех её позиций: одна операция из чека может
                 // разъехаться по статьям, но покупка от этого не перестаёт быть одной.
                 if (tagIds.isNotEmpty()) ids.forEach { ledger.replaceTagLinks(it, tagIds) }
@@ -112,14 +99,10 @@ class SaveSplitPurchaseUseCase(private val ledger: LedgerRepository) {
         kind: TransactionKind = TransactionKind.Expense,
         tagIds: Set<String> = emptySet(),
     ): CheckoutSaveResult {
-        validateCheckout(accountId, date, description, entries)?.let {
-            return CheckoutSaveResult.Invalid(it)
-        }
-        val normalizedDate = Dates.parseUserDate(date)
-            ?: return CheckoutSaveResult.Invalid(TransactionValidation.DateInvalid)
-        val categories = ledger.categoriesSnapshot().associateBy { it.id }
-        if (categories[accountId] == null) {
-            return CheckoutSaveResult.Invalid(TransactionValidation.AccountMissing)
+        val state = prepareCheckout(ledger, accountId, date, description, entries)
+        val context = when (state) {
+            is CheckoutPreparation.Invalid -> return CheckoutSaveResult.Invalid(state.reason)
+            is CheckoutPreparation.Ready -> state
         }
         val current = ledger.splitPurchase(groupId).associateBy { it.id }
         val group = if (entries.size > 1) groupId else NO_SPLIT
@@ -127,23 +110,12 @@ class SaveSplitPurchaseUseCase(private val ledger: LedgerRepository) {
         return try {
             val ids = entries.map { entry ->
                 val existing = current[entry.id]
-                val draft = NewTransaction(
-                    kind = kind,
-                    amount = entry.amount,
-                    currency = currency,
-                    categoryId = entry.categoryId,
-                    accountId = if (kind == TransactionKind.Income) "" else accountId,
-                    destinationId = if (kind == TransactionKind.Income) accountId else "",
-                    subcategoryId = entry.subcategoryId,
-                    description = checkoutDescription(entry, description),
-                    date = normalizedDate,
-                    time = "",
-                )
+                val draft = checkoutDraft(kind, accountId, context.date, description, currency, entry)
                 val built = TransactionFactory.build(
                     draft = draft,
                     id = existing?.id.orEmpty(),
                     uid = existing?.uid.orEmpty(),
-                    categories = categories,
+                    categories = context.categories,
                     rates = rates,
                     time = Dates.nowTime(),
                 ) ?: return CheckoutSaveResult.Invalid(TransactionValidation.CategoryMissing)
@@ -200,6 +172,52 @@ class DeleteSplitPurchaseUseCase(private val ledger: LedgerRepository) {
         ApiResult.Failure(AppError.Unexpected(e.message))
     }
 }
+
+private sealed interface CheckoutPreparation {
+    data class Ready(val date: String, val categories: Map<String, Category>) : CheckoutPreparation
+    data class Invalid(val reason: TransactionValidation) : CheckoutPreparation
+}
+
+/** Общая подготовка покупки: проверка, дата и справочник статей — для создания и правки. */
+private suspend fun prepareCheckout(
+    ledger: LedgerRepository,
+    accountId: String,
+    date: String,
+    description: String,
+    entries: List<CheckoutEntry>,
+): CheckoutPreparation {
+    validateCheckout(accountId, date, description, entries)?.let {
+        return CheckoutPreparation.Invalid(it)
+    }
+    val normalizedDate = Dates.parseUserDate(date)
+        ?: return CheckoutPreparation.Invalid(TransactionValidation.DateInvalid)
+    val categories = ledger.categoriesSnapshot().associateBy { it.id }
+    if (categories[accountId] == null) {
+        return CheckoutPreparation.Invalid(TransactionValidation.AccountMissing)
+    }
+    return CheckoutPreparation.Ready(date = normalizedDate, categories = categories)
+}
+
+/** Черновик операции позиции покупки: общий для создания и правки. */
+private fun checkoutDraft(
+    kind: TransactionKind,
+    accountId: String,
+    date: String,
+    description: String,
+    currency: String,
+    entry: CheckoutEntry,
+): NewTransaction = NewTransaction(
+    kind = kind,
+    amount = entry.amount,
+    currency = currency,
+    categoryId = entry.categoryId,
+    accountId = if (kind == TransactionKind.Income) "" else accountId,
+    destinationId = if (kind == TransactionKind.Income) accountId else "",
+    subcategoryId = entry.subcategoryId,
+    description = checkoutDescription(entry, description),
+    date = date,
+    time = "",
+)
 
 /** Общая проверка покупки: её видят и создание, и правка. */
 private fun validateCheckout(

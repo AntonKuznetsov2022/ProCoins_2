@@ -1,5 +1,9 @@
 # Jetpack Compose: structure, state, performance
 
+In ProCoins 2 the route gets its ViewModel from `appViewModel { }`, not `hiltViewModel()`.
+Sizes come from `dimens.xml` (`checkRules` rejects an inline `.dp` other than `0.dp`).
+The `16.dp` in the generic notes below is the idea of a token, not a literal to paste.
+
 Compose is a declarative UI toolkit: a composable describes *what* the screen looks like for
 a given state, and the runtime decides *when* to re-run it. Almost every real bug is one of
 three things — state that is not hoisted, work that runs on every recomposition, or a read
@@ -14,10 +18,16 @@ Three levels, always:
 @Composable
 fun OrdersRoute(
     onOpenOrder: (OrderId) -> Unit,
-    viewModel: OrdersViewModel = hiltViewModel(),
+    modifier: Modifier = Modifier,
 ) {
+    val viewModel = appViewModel { container -> OrdersViewModel(container.observeOrders) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    OrdersScreen(state = state, onOpenOrder = onOpenOrder, onRetry = viewModel::retry)
+    OrdersScreen(
+        state = state,
+        onOpenOrder = onOpenOrder,
+        onEvent = viewModel::handleEvent,
+        modifier = modifier,
+    )
 }
 
 // 2. Screen: stateless, previewable, testable. Takes state + lambdas, returns Unit.
@@ -25,13 +35,13 @@ fun OrdersRoute(
 fun OrdersScreen(
     state: OrdersUiState,
     onOpenOrder: (OrderId) -> Unit,
-    onRetry: () -> Unit,
+    onEvent: (OrdersUiEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
         OrdersUiState.Loading -> LoadingContent(modifier)
-        is OrdersUiState.Error -> ErrorContent(state.message, onRetry, modifier)
-        is OrdersUiState.Success -> OrdersList(state.orders, onOpenOrder, modifier)
+        is OrdersUiState.Error -> ErrorContent(state.message, { onEvent(OrdersUiEvent.Retry) }, modifier)
+        is OrdersUiState.Content -> OrdersList(state.orders, onOpenOrder, modifier)
     }
 }
 ```

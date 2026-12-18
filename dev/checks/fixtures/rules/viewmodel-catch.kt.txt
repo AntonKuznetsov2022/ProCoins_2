@@ -1,0 +1,24 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/probe/ProbeViewModel.kt
+// expect: viewmodel-catch
+package ru.procoins.reborn.ui.probe
+
+class ProbeViewModel {
+    fun guarded() {
+        try {
+            load()
+        } catch (e: CancellationException) {
+            // отмена не глотается
+            throw e
+        } catch (e: Exception) {
+            fail()
+        }
+    }
+
+    fun unguarded() {
+        try {
+            load()
+        } catch (e: Exception) {
+            fail()
+        }
+    }
+}

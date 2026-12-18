@@ -236,6 +236,26 @@ fun categoryColor(color: String, fallbackIndex: Int = 0): Color {
     return parsed?.let { Color(it) } ?: palette[fallbackIndex.mod(palette.size)]
 }
 
+/** Общая геометрия строки операции и строки покупки: заливка, нажатие и отступы. */
+@Composable
+private fun Modifier.transactionRowModifier(
+    onClick: (() -> Unit)?,
+    tag: String,
+): Modifier = fillMaxWidth()
+    .clip(RoundedCornerShape(dimensionResource(R.dimen.row_corner)))
+    .then(
+        if (onClick != null) {
+            Modifier.clickable(role = Role.Button, onClick = onClick)
+        } else {
+            Modifier
+        }
+    )
+    .padding(
+        horizontal = dimensionResource(R.dimen.row_padding_horizontal),
+        vertical = dimensionResource(R.dimen.row_padding_vertical),
+    )
+    .testTag(tag)
+
 /**
  * Строка операции. [onClick] открывает шторку операции: действия «Копировать / Изменить / Удалить»
  * живут в ней, а не за свайпом строки. `null` — строка только для просмотра: без нажатия,
@@ -248,21 +268,7 @@ fun TransactionListRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(dimensionResource(R.dimen.row_corner)))
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onClick)
-                } else {
-                    Modifier
-                }
-            )
-            .padding(
-                horizontal = dimensionResource(R.dimen.row_padding_horizontal),
-                vertical = dimensionResource(R.dimen.row_padding_vertical),
-            )
-            .testTag("transaction_row_${row.id}"),
+        modifier = modifier.transactionRowModifier(onClick, "transaction_row_${row.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TransactionAvatar(
@@ -324,21 +330,7 @@ fun SplitTransactionRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(dimensionResource(R.dimen.row_corner)))
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onClick)
-                } else {
-                    Modifier
-                }
-            )
-            .padding(
-                horizontal = dimensionResource(R.dimen.row_padding_horizontal),
-                vertical = dimensionResource(R.dimen.row_padding_vertical),
-            )
-            .testTag("transaction_split_${row.id}"),
+        modifier = modifier.transactionRowModifier(onClick, "transaction_split_${row.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TransactionAvatar(
@@ -610,7 +602,7 @@ private fun SplitTransactionRowPreview() {
     }
 }
 
-private fun previewSplitRow() = TransactionRowUi(
+internal fun previewSplitRow() = TransactionRowUi(
     id = "split:1730000000000",
     title = "Продукты",
     subtitle = "",

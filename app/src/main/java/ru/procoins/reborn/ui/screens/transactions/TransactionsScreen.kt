@@ -65,6 +65,7 @@ import ru.procoins.reborn.ui.components.ErrorState
 import ru.procoins.reborn.ui.components.LoadingState
 import ru.procoins.reborn.ui.components.MonthStrip
 import ru.procoins.reborn.ui.components.SplitTransactionRow
+import ru.procoins.reborn.ui.components.previewSplitRow
 import ru.procoins.reborn.ui.components.TransactionListRow
 import ru.procoins.reborn.ui.components.TransactionSheet
 import ru.procoins.reborn.ui.components.monthSwipe
@@ -511,21 +512,7 @@ private fun TransactionsContentPreview() {
                         rows = listOf(
                             TransactionRowUi("1", "Кофе", "Кафе", 320.0, "RUB", TransactionKind.Expense, "3", ""),
                             TransactionRowUi("2", "Такси", "Транспорт", 920.0, "RUB", TransactionKind.Expense, "4", ""),
-                            TransactionRowUi(
-                                id = "split:1730000000000",
-                                title = "Продукты",
-                                subtitle = "",
-                                amount = 1_450.0,
-                                currency = "RUB",
-                                kind = TransactionKind.Expense,
-                                categoryId = "",
-                                categoryColor = "",
-                                editable = false,
-                                children = listOf(
-                                    TransactionRowUi("3", "Хлебобулочные изделия", "Продукты", 450.0, "RUB", TransactionKind.Expense, "5", ""),
-                                    TransactionRowUi("4", "Молочные продукты", "Продукты", 1_000.0, "RUB", TransactionKind.Expense, "6", ""),
-                                ),
-                            ),
+                            previewSplitRow(),
                         ),
                     )
                 ),

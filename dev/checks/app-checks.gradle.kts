@@ -127,9 +127,9 @@ if (providers.gradleProperty("deadCodeAudit").isPresent) {
         group = "verification"
         description = "Release с R8 без оптимизаций; маркер для root deadCodeAudit."
         dependsOn("assembleRelease")
+        val marker = layout.buildDirectory.file("outputs/mapping/release/dead-code-audit.marker")
         doLast {
-            layout.buildDirectory.file("outputs/mapping/release/dead-code-audit.marker")
-                .get().asFile.writeText("R8 без оптимизаций: -PdeadCodeAudit\n")
+            marker.get().asFile.writeText("R8 без оптимизаций: -PdeadCodeAudit\n")
         }
     }
 }

@@ -15,34 +15,26 @@ Scanners only print **candidates**. Deletion needs proof (two independent signal
 
 ---
 
-## 0. What to copy from the source repo
+## 0. What is on disk
 
-### A. Playbooks (method — adapt product names)
-
-| File | Role |
-|---|---|
-| `.cursor/rules/dead-code-audit.mdc` | Dead code / resources / tokens; feature-removal sweep |
-| `.cursor/rules/bloat-audit.mdc` | Oversized files, long functions, clone clusters |
-| `.cursor/rules/stdlib-first.mdc` | Ban hand-rolled stdlib/`java.time`/Flow; dead-check table |
-| `.cursor/rules/duplication-gate.mdc` | Rule of three; UI structural clones |
-| `.cursor/rules/test-coverage-audit.mdc` | Gap matrix vs Must-Have / EC (replace Phase 1 P0 list) |
-| `.cursor/rules/resource-dedup.mdc` | Canonical string keys / aliases (optional) |
-| `.cursor/rules/00-reuse-guide.mdc` | How to split universal vs product overlays |
-
-### B. Scanners (tooling — copy folder, then rewrite product paths/signatures)
+Playbooks `.mdc` were not in the transfer pack. The method is the sections of this file.
+`scan-dead-code.ps1`, `scan-bloat.ps1`, `scan-dead-checks.ps1`, `scan-banned-ui.ps1` and
+`scan-anti-jank.ps1` were not in the pack either. Do not recreate them and do not look for a
+`.cursor/` tree. Their job in this repo is the Gradle tasks in the map at the end.
 
 ```
-.cursor/hooks/lib/common.ps1          # shared helpers — required by every scanner
-.cursor/hooks/scan-dead-code.ps1      # unused symbols / RES / R8 / compiler
-.cursor/hooks/scan-bloat.ps1          # size + clones + duplicate string values
-.cursor/hooks/scan-dead-checks.ps1    # tautological empty/null guards (candidates)
-.cursor/hooks/scan-ui-duplication.ps1 # structural copies of shared UI units
-.cursor/hooks/scan-banned-ui.ps1      # inline sp/Color/Text("…")/NavController in screens
-.cursor/hooks/scan-anti-jank.ps1      # Eagerly, !!, observeX().first(), clocks in UiState, …
-.cursor/hooks/flag-banned-on-edit.ps1 # postToolUse: runs banned-ui + anti-jank + ui-duplication
+.dsh/hooks/lib/common.ps1                  # shared helpers; three levels below the repo root
+.dsh/hooks/scan-ui-duplication.ps1         # structural copies; the only signature table is the JSON below
+.dsh/hooks/flag-ui-duplication-on-edit.py  # DSH/Linux: Gradle checkRules -PrulesPath
+.dsh/hooks/flag-ui-duplication-on-edit.ps1 # same gate for Windows (duplication only)
+.dsh/hooks/flag-stop-quick-check.py        # DSH Stop: quick-check before «готово»
+.dsh/hooks/test-scan-ui-duplication.ps1
+.dsh/hooks.json                            # DSH PostToolUse + Stop
+dev/checks/ui-duplication-signatures.json  # the only copy of the duplication regexes
 ```
 
-Optional wiring: `.cursor/hooks.json` (`postToolUse` → `flag-banned-on-edit.ps1`).
+The hook returns `additionalContext` and does not reject the edit. A path outside this
+repository is ignored, because the web profile loads one config for the whole process.
 
 ### C. Gradle R8 audit signal (required for strong dead-code proof)
 
@@ -78,35 +70,35 @@ New-Item -ItemType Directory -Force -Path .tmpdb | Out-Null
 # 2) Fresh compiler "never used" lines (UP-TO-DATE prints nothing)
 .\gradlew.bat :<module>:compile<DebugVariant>Kotlin --rerun --console=plain *> .tmpdb\compile.log
 
-# 3) Dead-code candidates
-powershell -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/scan-dead-code.ps1 `
-  -CompilerLog .tmpdb\compile.log `
-  -R8Report app/build/outputs/mapping/<minifyVariant>/usage-audit.txt
+# 3) Dead-code candidates. There is no scan-dead-code.ps1 here.
+./gradlew deadCodeAudit
 
 # 4) Lint unused resources (one variant; full :lint is slow)
 .\gradlew.bat :<module>:lint<DebugVariant>
 
-# 5) Bloat + clones
-powershell -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/scan-bloat.ps1 -Fuzzy
+# 5) Bloat + clones. There is no scan-bloat.ps1 here.
+./gradlew cpdAudit
 
 # 6) Dead / tautological checks (candidates — read context before delete)
-powershell -NoProfile -ExecutionPolicy Bypass -File .cursor/hooks/scan-dead-checks.ps1
+./gradlew deadChecks
 
 # 7) Restore optimized minify APK before any perf work
 .\gradlew.bat :<module>:assemble<MinifyVariant>
 
 # 8) Regression shield
 .\gradlew.bat :<module>:<unitTestTask>
-# Optional JaCoCo / instrumented — fill from the new project's project.mdc
+# Optional JaCoCo / instrumented — fill from dev/AGENTS.md §2 and §14
 ```
 
 Edit-time (if hooks wired):
 
-```powershell
-powershell -File .cursor/hooks/scan-banned-ui.ps1 -GitDiff
-powershell -File .cursor/hooks/scan-anti-jank.ps1 -GitDiff
-powershell -File .cursor/hooks/scan-ui-duplication.ps1 -GitDiff
+```text
+dev/tools/scan-ui-duplication.sh --git-diff
+./gradlew checkRules
 ```
+
+`scan-banned-ui.ps1` and `scan-anti-jank.ps1` are not in this repo. Those bans are `checkRules`.
+The edit hook is `.dsh/hooks.json` (`PostToolUse`, tools `write` / `edit` / `apply_patch`).
 
 ---
 
@@ -162,11 +154,8 @@ Was/became counts; kept-but-suspicious with reasons; **Not covered** (every Phas
 
 ## 3. Bloat audit (method)
 
-```powershell
-powershell -File .cursor/hooks/scan-bloat.ps1
-powershell -File .cursor/hooks/scan-bloat.ps1 -Fuzzy   # renamed locals/literals
-powershell -File .cursor/hooks/scan-bloat.ps1 -Json
-```
+`scan-bloat.ps1` is not in this repo. File length over 1000 lines is `checkRules`.
+Clone clusters are `./gradlew cpdAudit`.
 
 | Section | Accuracy | Caveat |
 |---|---|---|
@@ -182,7 +171,7 @@ powershell -File .cursor/hooks/scan-bloat.ps1 -Json
 
 Unused resources ≠ this playbook → dead-code audit.
 
-**One-shot rule:** every cluster found → add a signature to `scan-ui-duplication.ps1` (or equivalent) so the next edit catches it live.
+**One-shot rule:** every cluster found → add a signature to `dev/checks/ui-duplication-signatures.json` so the next edit catches it live. Do not keep a second copy of the regex in a script.
 
 ---
 
@@ -212,10 +201,7 @@ Unused resources ≠ this playbook → dead-code audit.
 | `x != null` / `requireNotNull` / `.orEmpty()` | type already non-null | nullable / Java boundary |
 | same validation in VM + UseCase + Repo | duplicate below single domain entry | UI pre-check only |
 
-```powershell
-powershell -File .cursor/hooks/scan-dead-checks.ps1
-powershell -File .cursor/hooks/scan-dead-checks.ps1 -GitDiff
-```
+`scan-dead-checks.ps1` is not in this repo. Candidates are `./gradlew deadChecks`.
 
 **Do not** hard-ban these in edit hooks — too many legitimate short-circuits.
 
@@ -243,7 +229,7 @@ Hit ≠ bug; hit must be **justified**. Report which files were read in full vs 
 Extract **before** wiring the new caller.
 
 ### Clone units to teach the new app’s scanner
-Replace Marathon-specific names with the target app’s shared units, then encode as signatures in `scan-ui-duplication.ps1`:
+Replace Marathon-specific names with this app’s shared units, then encode them in `dev/checks/ui-duplication-signatures.json`:
 
 1. Screen shell (Scaffold + top bar + snackbar host + content insets)
 2. Screen prelude (BackHandler → DI → VM factory → collect → snackbar effects)
@@ -277,7 +263,7 @@ Separate change-set from deletion/perf.
 
 ## 7. Edit-time bans (optional but high leverage)
 
-Wire `postToolUse` → `flag-banned-on-edit.ps1` so every `Write`/`StrReplace` scans the edited lines.
+The edit hook is `.dsh/hooks.json`: `PostToolUse` on `write`, `edit` and `apply_patch` runs `flag-ui-duplication-on-edit.py`. It scans the edited `.kt` and returns `additionalContext`. It does not block the tool.
 
 Typical `scan-banned-ui` / `scan-anti-jank` families (adapt paths/allowlists):
 - inline `fontSize` / `FontWeight` / `FontFamily` / `Color(0x…)` / `Text("literal")`
@@ -294,17 +280,12 @@ Keep allowlists tiny; each entry must name the **mechanism**, not convenience.
 
 ## 8. Adaptation checklist (new app)
 
-- [ ] Copy `.cursor/hooks/lib/common.ps1` + chosen scanners  
-- [ ] Rewrite default roots (`app/src`, package paths, minify variant name)  
-- [ ] Replace `scan-ui-duplication` signatures with **this** app’s shared components  
-- [ ] Replace `scan-anti-jank` / `scan-banned-ui` allowlists  
-- [ ] Add `-PdeadCodeAudit` → `-printusage` + `-dontoptimize` on a minify build type  
-- [ ] Point `scan-dead-code.ps1 -R8Report` at the new `usage-audit.txt` path  
-- [ ] Drop product-only false positives (MaterialSymbols, RaceDash, …); keep Room/serialization/Preview  
-- [ ] Fill `test-coverage-audit` Phase 1 P0 from **this** app’s acceptance criteria  
-- [ ] Document unit-test Gradle task name (`testDebugUnitTest` vs `test` / `testUiTestUnitTest`, …)  
-- [ ] Optionally wire `.cursor/hooks.json`  
-- [ ] First run: inventory table only — no deletes until two signals per row  
+- [x] Hooks live in `.dsh/hooks/` (three levels below the repo root). There is no `.cursor/hooks`
+- [x] Duplication signatures are `dev/checks/ui-duplication-signatures.json`, not a second table in the script
+- [x] `-PdeadCodeAudit` is `:app:deadCodeAuditMarker`; the report is read by `deadCodeAudit`
+- [x] Edit hook is `.dsh/hooks.json` (DSH `PostToolUse`)
+- [x] Unit tests are `./gradlew :app:testDebugUnitTest`
+- [ ] First run of a deletion audit: inventory table only — no deletes until two signals per row  
 
 ---
 
@@ -323,39 +304,33 @@ When asked to clean unused / hand-rolled code or audit holes:
 
 ---
 
-## 10. Source paths (copy these next)
-
-From the Marathon repo root:
+## 10. Files that exist
 
 ```
-.cursor/rules/dead-code-audit.mdc
-.cursor/rules/bloat-audit.mdc
-.cursor/rules/stdlib-first.mdc
-.cursor/rules/duplication-gate.mdc
-.cursor/rules/test-coverage-audit.mdc
-.cursor/rules/resource-dedup.mdc
-.cursor/rules/00-reuse-guide.mdc
-.cursor/hooks/lib/common.ps1
-.cursor/hooks/scan-dead-code.ps1
-.cursor/hooks/scan-bloat.ps1
-.cursor/hooks/scan-dead-checks.ps1
-.cursor/hooks/scan-ui-duplication.ps1
-.cursor/hooks/scan-banned-ui.ps1
-.cursor/hooks/scan-anti-jank.ps1
-.cursor/hooks/flag-banned-on-edit.ps1
-.cursor/hooks.json
-app/build.gradle.kts          # search: deadCodeAudit / usage-audit / dontoptimize
+.dsh/hooks.json
+.dsh/hooks/lib/common.ps1
+.dsh/hooks/scan-ui-duplication.ps1
+.dsh/hooks/flag-ui-duplication-on-edit.py
+.dsh/hooks/flag-ui-duplication-on-edit.ps1
+.dsh/hooks/flag-stop-quick-check.py
+.dsh/hooks/test-scan-ui-duplication.ps1
+dev/checks/ui-duplication-signatures.json
+dev/checks/root-checks.gradle.kts    # checkRules, deadCodeAudit, deadChecks, cpdAudit, scanUiDuplication
+dev/checks/app-checks.gradle.kts     # deadCodeAuditMarker
+dev/tools/scan-ui-duplication.sh
 ```
 
-This file is the **method + manifest**. The `.ps1` / `.mdc` files above are the **implementations** to copy alongside it.
+This file is the method. The implementations are the files above. There is no `.cursor/` tree and no `.mdc` playbook to copy.
 
 ---
 
 ## ProCoins 2: карта на существующие механизмы
 
-Этот файл — метод + опись для переноса в другое приложение. В ProCoins 2 контур уже
-реализован нативно (Gradle, один вердикт на Linux/Windows — `dev/AGENTS.md` §2); ниже карта,
-что где живёт, чтобы не заводить вторую реализацию.
+Этот файл — метод + опись для переноса в другое приложение. В переданном комплекте были
+только этот манифест и `duplication-kit`. Сканеров `scan-dead-code`, `scan-bloat`,
+`scan-dead-checks`, `scan-banned-ui`, `scan-anti-jank` и плейбуков `.mdc` в комплекте не было,
+в репозиторий они не копировались. Ниже — чем их роль закрыта здесь. Сигнатуры дублей живут
+в одном файле, скрипты комплекта — в `.dsh/hooks/` (три уровня до корня, как требует `Get-RepoRoot`).
 
 | Раздел kit | Где в ProCoins 2 |
 |---|---|
@@ -364,9 +339,9 @@ This file is the **method + manifest**. The `.ps1` / `.mdc` files above are the 
 | C. R8 audit signal | `:app:deadCodeAuditMarker -PdeadCodeAudit` (`dev/checks/app-checks.gradle.kts`); аудиторская сборка проверяется маркером в `deadCodeAudit` |
 | 3. Bloat audit | файл длиннее 1000 строк — `checkRules`; кластеры клонов — `cpdAudit` (PMD CPD); длина функций — ревью |
 | 4. Stdlib-first & dead checks | `deadChecks` (кандидаты); порядок выбора реализации — ревью по `dev/AGENTS.md` §5–§9 |
-| 5. Duplication gate | `checkRules`, секция дубли-гейта: сигнатуры клонов общих юнитов + самотест `checkDuplicationSignatures` (фикстуры `dev/checks/fixtures/ui-duplication`); portable .ps1 — `dev/tools/duplication-kit` |
+| 5. Duplication gate | таблица `dev/checks/ui-duplication-signatures.json`; гейт `checkRules` / `scanUiDuplication`; самотест `checkDuplicationSignatures` (фикстуры `dev/checks/fixtures/ui-duplication`); скрипты `.dsh/hooks/`; на Linux `dev/tools/scan-ui-duplication.sh`; хук `.dsh/hooks.json` (DSH, PostToolUse + Stop) |
 | 6. Coverage holes | gap-matrix на этапе Testing (§13), пороги `:app:checkCoverage` по слоям (§14) |
-| 7. Edit-time bans | `checkRules`: hex-`Color`, `fontSize`/`FontWeight`/`FontFamily`, `.dp`, `Text("…")`, `GlobalScope`/`runBlocking`/`collectAsState()`, `TODO`/`FIXME`/`HACK`, `LiveData`/`findViewById`, `catch (Exception)`, `!!`/`SharingStarted.Eagerly`/`Thread.sleep`; Cursor-хуки — `dev/tools/duplication-kit/hooks` |
+| 7. Edit-time bans | `checkRules`: hex-`Color`, `fontSize`/`FontWeight`/`FontFamily`, `.dp`, `Text("…")`, `GlobalScope`/`runBlocking`/`collectAsState()`, `TODO`/`FIXME`/`HACK`, `LiveData`/`findViewById`, `catch (Exception)`, `!!`/`SharingStarted.Eagerly`/`Thread.sleep`; самотест `checkRulesSelfTest` (фикстуры `dev/checks/fixtures/rules`); хук на правку `.kt` — `.dsh/hooks.json` → `checkRules -PrulesPath` |
 | 8. Adaptation checklist | выполнено — карта выше и `dev/AGENTS.md` §2 |
 | 9. Operating contract | `dev/AGENTS.md` §5–§10 (темы change-set, правило трёх, гейты) |
 

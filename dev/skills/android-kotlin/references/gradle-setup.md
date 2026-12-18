@@ -1,5 +1,10 @@
 # Gradle, AGP and toolchain setup
 
+The catalog and the `build.gradle.kts` blocks below are a generic 2026 stack, including Hilt,
+Navigation 3 and `targetSdk 36`. This repository does not use them. Versions, plugins and the
+test task come from `gradle/libs.versions.toml` and `dev/AGENTS.md` §1–§2. Do not paste Hilt,
+kapt, or a new dependency into `:app` to match a block here.
+
 Verified against stable releases as of **2026-11-03**. Toolchain versions move fast and
 AGP/Kotlin/Compose must move together — re-check the table before locking a new project
 (`./gradlew --version`, and the AGP metadata at

@@ -1,5 +1,6 @@
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
 from pathlib import Path
+import argparse
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -318,9 +319,6 @@ def panel1():
     base.convert("RGB").save(out)
     print(out)
 
-if __name__ == "__main__":
-    panel1()
-
 def panel2():
     base = new_canvas()
     header(base, 2, "Модель экранов: все 9 перед глазами",
@@ -562,10 +560,6 @@ def panel3():
     base.convert("RGB").save(out)
     print(out)
 
-if __name__ == "__main__":
-    for fn in (panel1, panel2, panel3):
-        fn()
-
 def panel4():
     base = new_canvas()
     header(base, 4, "Approve, реализация и проверка",
@@ -693,5 +687,8 @@ def panel4():
     print(out)
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(
+        description="Рисует панели 01–04 процесса в папку скила. Без аргументов — все четыре.",
+    ).parse_args()
     for fn in (panel1, panel2, panel3, panel4):
         fn()

@@ -7,10 +7,10 @@ HTML-макета ProCoins 2 (9 экранов, оверлеи, две темы,
 + инструкции) + references/ + scripts/ + assets/. Совместим с Claude Code, OpenAI
 Skills/Agents SDK, GitHub Copilot agent skills и DSH (~/.agents/skills + skill tool).
 
-**Статус на 17.12.2026:** в проекте развёрнуты `dev/skills/⟧: m3-mobile-design,
-procoins-design-system, procoins-html-mockup (+ `prototype/⟧), design-workflow (этот
-каталог) и вендоренные compose-catalog / compose-design-review / compose-preview /
-compose-ui-builder. Аудит и TO-BE — в `dev/docs/⟧; карта — `dev/README-skills.md⟧.
+**Статус на 17.12.2026:** в проекте развёрнуты `dev/skills/`: m3-mobile-design,
+procoins-design-system, procoins-html-mockup (+ `prototype/`), design-workflow (этот
+каталог); compose-catalog / compose-design-review / compose-preview / compose-ui-builder
+ставятся глобально в `~/.agents/skills/`. Аудит и TO-BE — в `dev/docs/`; карта — `dev/README-skills.md`.
 
 ---
 
@@ -86,13 +86,13 @@ compose-ui-builder. Аудит и TO-BE — в `dev/docs/⟧; карта — `de
 #### 3. procoins-html-mockup — проектный (сопровождение макета)
 - **Зачем / триггер:** «добавь/обнови экран в макете ProCoins», «покажи макет»,
   «почему макет разошёлся с приложением».
-- **Содержимое:** где лежит папка (`dev/skills/procoins-html-mockup/prototype/⟧);
+- **Содержимое:** где лежит папка (`dev/skills/procoins-html-mockup/prototype/`);
   карта экранов/оверлеев/состояний; демо-данные (декабрь из снимков 12.12, октябрь из
   @Preview; PIN 1234; demo@procoins.ru / secret); известные упрощения; как добавить экран
   (render → state → action → тест → preview); как обновить после изменений приложения
   (свежие рендеры → diff → данные/токены/строки → тесты → preview); запрет менять
   ProCoins_2; ссылки на README и PROCESS.md.
-- **Статус:** готов (17.12.2026): `dev/skills/procoins-html-mockup/⟧ — SKILL.md,
+- **Статус:** готов (17.12.2026): `dev/skills/procoins-html-mockup/` — SKILL.md,
   README, prototype, скрипты превью.
 
 #### 4. mockup-qa — универсальный (приёмка кликабельного макета)

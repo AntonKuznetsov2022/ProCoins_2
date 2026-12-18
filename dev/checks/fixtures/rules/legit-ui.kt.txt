@@ -1,0 +1,24 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/probe/LegitScreen.kt
+// expect: none
+package ru.procoins.reborn.ui.probe
+
+import android.os.Bundle
+
+@Composable
+fun LegitScreen(state: StateFlow<String>, count: Int) {
+    val text by state.collectAsStateWithLifecycle()
+    Spacer(modifier = Modifier.height(0.dp))
+    Spacer(modifier = Modifier.height(dimensionResource(R.string.gap)))
+    Text("·")
+    Text("›")
+    Text("$count")
+    Text(stringResource(R.string.title))
+    val style = AppType.body
+    val shared = flow.stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
+    val isTodoList = true
+    try {
+        load()
+    } catch (e: Exception) {
+        fail()
+    }
+}

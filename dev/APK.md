@@ -11,7 +11,6 @@
 | `app-debug.apk` | `:app:assembleDebug` | debug-ключ | отладка и быстрый цикл правок: ставится `install -r` поверх, база и настройки сохраняются |
 | `app-release.apk` | `:app:assembleRelease -PdebugSign` | debug-ключ | повседневное использование: R8, shrink и Baseline-профиль; ставится поверх debug |
 | `app-release-unsigned.apk` | `:app:assembleRelease` | нет | только после подписи; без неё на телефон не ставится |
-| `app-release-debugkey.apk` | `:app:assembleRelease` + подпись debug-ключом | debug-ключ | замеры кадров (`dev/tools/install-perf-apk.ps1`), ставится поверх debug |
 
 `release` с `-PdebugSign` — та же публикационная сборка (R8, shrink, Baseline-профиль), но
 подписанная debug-ключом: ставится поверх debug, база и настройки остаются. Без флага сборка
