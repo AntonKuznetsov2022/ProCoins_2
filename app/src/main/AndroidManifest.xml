@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Сканер QR чека: камера не обязательна — без неё доступен ручной ввод строки QR. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <!--
+        `allowBackup="false"`: в DataStore лежат `ssid`/`sspc` серверной сессии и PBKDF2-хеш
+        кода блокировки. Облачный бэкап Android копирует их на чужой сервис, а данных, которые
+        нужно восстанавливать, у приложения нет: источник истины — `procoins.ru`, локальная
+        база перечитывается синхронизацией после входа.
+    -->
+    <application
+        android:name=".ProCoinsApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ProCoinsReborn"
+        tools:targetApi="33">
+
+        <!-- `portrait`: приложение только вертикальное. Поворот устройства не пересоздаёт
+             Activity и не перекладывает экран — раскладка везде одна колонка (см. `AGENTS.md`).
+             На Android 16 (targetSdk 36) ограничение действует на телефонах (smallest width < 600dp);
+             на планшетах и в многооконном режиме платформа его игнорирует, поэтому экраны не
+             должны зависеть от фиксированной ориентации. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            tools:ignore="LockedOrientationActivity,DiscouragedApi">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

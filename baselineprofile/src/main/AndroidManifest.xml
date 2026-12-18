@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Профилируемость нужна генератору: shell может снимать трейс без потери кадров. -->
+    <application>
+        <profileable android:shell="true" />
+    </application>
+
+</manifest>

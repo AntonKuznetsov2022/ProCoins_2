@@ -1,0 +1,25 @@
+// expect: tab-shell-clone
+package ru.procoins.reborn.ui.navigation
+
+import androidx.compose.material3.Scaffold
+
+@Composable
+fun HandRolledTabShell(modifier: Modifier = Modifier) {
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0),
+    ) { inner ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(inner)
+                .consumeWindowInsets(inner),
+        ) {}
+    }
+}
+
+@Composable
+fun LegalDetail(title: String, content: @Composable (PaddingValues) -> Unit) {
+    AppScreenScaffold(title = title, content = content)
+}

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M3 · Витрина модуля m3-mobile-design</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { margin: 0; background: #202124; font-family: Roboto, 'Segoe UI', sans-serif; display: flex; justify-content: center; }
+  .phone { width: 420px; min-height: 900px; background: var(--surface); color: var(--onSurface); padding: 24px 16px 40px; box-sizing: border-box; }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 700; margin: 0 0 4px; }
+  .sub { font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); margin-bottom: 16px; }
+  .sec { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .2px; text-transform: uppercase; color: var(--onSurfaceVariant); margin: 24px 0 10px; }
+  .card { background: var(--surfaceContainerLowest); border-radius: 12px; padding: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { height: 40px; border-radius: 8px; border: none; padding: 0 16px; font: 500 14px/20px Roboto, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .btn.filled { background: var(--primary); color: var(--onPrimary); }
+  .btn.tonal { background: var(--secondaryContainer); color: var(--onSecondaryContainer); }
+  .btn.outlined { background: none; border: 1px solid var(--outline); color: var(--primary); }
+  .btn.text { background: none; color: var(--primary); }
+  .btn svg { width: 18px; height: 18px; }
+  .fab { width: 56px; height: 56px; border-radius: 8px; border: none; background: var(--primaryContainer); color: var(--onPrimaryContainer); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .fab svg { width: 24px; height: 24px; }
+  .chip { height: 32px; border-radius: 8px; padding: 0 16px; border: 1px solid var(--outline); background: none; color: var(--onSurfaceVariant); font: 500 14px/20px Roboto, sans-serif; cursor: pointer; display: inline-flex; align-items: center; }
+  .chip.sel { background: var(--secondaryContainer); border-color: var(--secondaryContainer); color: var(--onSecondaryContainer); }
+  .field { height: 56px; border: 1px solid var(--outline); border-radius: 8px 8px 0 0; background: var(--surfaceContainerHighest); border-bottom-width: 1px; padding: 8px 16px; box-sizing: border-box; font-size: 14px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .field .lbl { font-size: 12px; color: var(--onSurfaceVariant); }
+  .field .val { font-size: 16px; color: var(--onSurface); }
+  .field.outlined { border-radius: 8px; background: none; }
+  .list-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--primaryContainer); color: var(--onPrimaryContainer); display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .avatar svg { width: 20px; height: 20px; }
+  .li-main { flex: 1; min-width: 0; }
+  .li-t { font-size: 16px; line-height: 24px; }
+  .li-s { font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); }
+  .divider { height: 1px; background: var(--outlineVariant); margin: 8px 0; }
+  .sw { width: 52px; height: 32px; border-radius: 16px; border: 2px solid var(--outline); background: var(--surfaceContainerHighest); position: relative; cursor: pointer; flex: 0 0 auto; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--outline); }
+  .sw.on { background: var(--primary); border-color: var(--primary); }
+  .sw.on::after { left: 22px; background: var(--onPrimary); }
+  .progress { height: 4px; border-radius: 2px; background: var(--surfaceContainerHighest); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 60%; background: var(--primary); }
+  .nav { height: 80px; border-radius: 16px; background: var(--surfaceContainer); display: flex; align-items: center; justify-content: space-around; margin-top: 16px; }
+  .nav .it { width: 64px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; color: var(--onSurfaceVariant); }
+  .nav .it.on { background: var(--secondaryContainer); color: var(--onSecondaryContainer); }
+  .nav svg { width: 24px; height: 24px; }
+  .snack { background: var(--inverseSurface); color: var(--inverseOnSurface); border-radius: 4px; padding: 14px 16px; font-size: 14px; display: none; }
+  .snack.show { display: block; }
+  .dialog-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.32); display: none; align-items: center; justify-content: center; }
+  .dialog-scrim.open { display: flex; }
+  .dialog { width: 312px; background: var(--surfaceContainerHigh); border-radius: 28px; padding: 24px; }
+  .dialog h2 { font-size: 24px; line-height: 32px; font-weight: 400; margin: 0 0 12px; }
+  .dialog p { font-size: 14px; line-height: 20px; color: var(--onSurfaceVariant); margin: 0 0 20px; }
+  .dialog .acts { display: flex; justify-content: flex-end; gap: 8px; }
+  /* Палитра */
+  .pal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sw-cell { border-radius: 8px; overflow: hidden; border: 1px solid var(--outlineVariant); }
+  .sw-fill { height: 40px; }
+  .sw-cap { font-size: 10.5px; line-height: 14px; padding: 4px 6px; background: var(--surfaceContainerLowest); color: var(--onSurfaceVariant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Типографика */
+  .t-display { font-size: 36px; line-height: 44px; font-weight: 400; }
+  .t-headline { font-size: 28px; line-height: 36px; font-weight: 400; }
+  .t-title { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: .15px; }
+  .t-body { font-size: 16px; line-height: 24px; letter-spacing: .5px; }
+  .t-body-m { font-size: 14px; line-height: 20px; letter-spacing: .25px; }
+  .t-label { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .1px; }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <h1>Модуль m3-mobile-design</h1>
+  <div class="sub">Схема сгенерирована scripts/make-scheme.mjs из сидов #005C55 / #4A6360 / #005F29 / #F7F9FF (Tonal Spot, contrast 0) — те же входы, что у Theme.kt ProCoins. Кнопка «Тёмная» — класс .dark поверх tokens.css.</div>
+  <div class="row">
+    <button class="btn filled" id="theme-btn">Тёмная тема</button>
+    <button class="btn tonal" onclick="showSnack()">Снекбар</button>
+    <button class="btn outlined" onclick="openDlg()">Диалог</button>
+  </div>
+
+  <div class="sec">Палитра (роли)</div>
+  <div class="pal" id="pal"></div>
+
+  <div class="sec">Типографика</div>
+  <div class="card">
+    <div class="t-display">Display 36</div>
+    <div class="t-headline">Headline 28</div>
+    <div class="t-title">Title Medium 16</div>
+    <div class="t-body">Body Large 16 — основной текст экрана.</div>
+    <div class="t-body-m" style="color:var(--onSurfaceVariant)">Body Medium 14 · onSurfaceVariant — подпись.</div>
+    <div class="t-label">Label Large 14 · Medium</div>
+  </div>
+
+  <div class="sec">Кнопки и чипы</div>
+  <div class="card">
+    <div class="row">
+      <button class="btn filled">Filled</button>
+      <button class="btn tonal">Tonal</button>
+      <button class="btn outlined">Outlined</button>
+      <button class="btn text">Text</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <span class="fab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg></span>
+      <span class="chip sel">Выбран</span>
+      <span class="chip">Фильтр</span>
+      <span class="chip">Ещё</span>
+    </div>
+  </div>
+
+  <div class="sec">Карточка, список, поле</div>
+  <div class="card">
+    <div class="list-item">
+      <span class="avatar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></span>
+      <span class="li-main"><span class="li-t">Заголовок строки</span><br><span class="li-s">Подпись onSurfaceVariant</span></span>
+      <span class="btn text">Ещё</span>
+    </div>
+    <div class="divider"></div>
+    <div class="field"><span class="lbl">Подпись</span><span class="val">Значение поля</span></div>
+    <div class="divider"></div>
+    <div class="list-item">
+      <span class="li-main"><span class="li-t">Автосинхронизация</span><br><span class="li-s">Каждые 6 часов при наличии сети</span></span>
+      <span class="sw on" id="sw" onclick="this.classList.toggle('on')"></span>
+    </div>
+    <div class="divider"></div>
+    <div class="li-t" style="margin:8px 0 4px">Прогресс</div>
+    <div class="progress"><i></i></div>
+  </div>
+
+  <div class="sec">Навигация</div>
+  <div class="nav">
+    <span class="it on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>
+    <span class="it"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg></span>
+    <span class="it"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8zm1 4v6l5 3-1 1.7-6-3.7V6z"/></svg></span>
+    <span class="it"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94 7.07 7.07 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.64 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94 0 .32.02.63.06.94L2.76 14.5a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.26.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.12-.56 1.62-.94l2.39.96c.23.09.47 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5z"/></svg></span>
+  </div>
+
+  <div class="sec">Снекбар</div>
+  <div class="snack" id="snack">Сохранено — изменения уйдут на сервер при синхронизации</div>
+</div>
+
+<div class="dialog-scrim" id="dlg-scrim" onclick="if(event.target===this)closeDlg()">
+  <div class="dialog">
+    <h2>Диалог M3</h2>
+    <p>Контейнер surfaceContainerHigh, скругление 28, действия справа. Destructive-действие красится в error.</p>
+    <div class="acts">
+      <button class="btn text" onclick="closeDlg()">Отмена</button>
+      <button class="btn text" style="color:var(--primary)" onclick="closeDlg()">ОК</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var PAL = [
+  ['primary', 'onPrimary', 'primaryContainer', 'onPrimaryContainer'],
+  ['secondary', 'secondaryContainer', 'tertiary', 'tertiaryContainer'],
+  ['surface', 'surfaceVariant', 'surfaceContainerHigh', 'surfaceContainerLowest'],
+  ['onSurface', 'onSurfaceVariant', 'outline', 'error']
+];
+var cs = getComputedStyle(document.documentElement);
+var pal = document.getElementById('pal');
+PAL.forEach(function (row) {
+  row.forEach(function (role) {
+    var cell = document.createElement('div');
+    cell.className = 'sw-cell';
+    cell.innerHTML = '<div class="sw-fill" style="background:var(--' + role + ')"></div>'
+      + '<div class="sw-cap" data-role="' + role + '"></div>';
+    pal.appendChild(cell);
+  });
+});
+function fillHex() {
+  var cs2 = getComputedStyle(document.documentElement);
+  document.querySelectorAll('.sw-cap').forEach(function (c) {
+    var v = cs2.getPropertyValue('--' + c.dataset.role).trim().toUpperCase();
+    c.textContent = c.dataset.role + ' · ' + v;
+  });
+}
+fillHex();
+var dark = false;
+document.getElementById('theme-btn').onclick = function () {
+  dark = !dark;
+  document.documentElement.classList.toggle('dark', dark);
+  this.textContent = dark ? 'Светлая тема' : 'Тёмная тема';
+  fillHex();
+};
+function showSnack() {
+  var s = document.getElementById('snack');
+  s.classList.add('show');
+  clearTimeout(window.__t);
+  window.__t = setTimeout(function () { s.classList.remove('show'); }, 3000);
+}
+function openDlg() { document.getElementById('dlg-scrim').classList.add('open'); }
+function closeDlg() { document.getElementById('dlg-scrim').classList.remove('open'); }
+</script>
+</body>
+</html>

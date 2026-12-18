@@ -1,0 +1,17 @@
+// expect: search-field-clone
+package ru.procoins.reborn.ui.components
+
+@Composable
+fun HandRolledSearch(value: String, onValue: (String) -> Unit) {
+    Surface(shape = RoundedCornerShape(20.dp)) {
+        Row {
+            Icon(Icons.Filled.Search, contentDescription = null)
+            BasicTextField(value = value, onValueChange = onValue)
+        }
+    }
+}
+
+@Composable
+fun LegalSearch(value: String, onValue: (String) -> Unit) {
+    AppSearchField(value = value, onValueChange = onValue)
+}

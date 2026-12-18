@@ -1,0 +1,20 @@
+// expect: chip-row-clone
+package ru.procoins.reborn.ui.screens
+
+@Composable
+fun HandRolledChips(options: List<String>, selected: String, onPick: (String) -> Unit) {
+    Row {
+        options.forEach { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onPick(option) },
+                label = { Text(option) },
+            )
+        }
+    }
+}
+
+@Composable
+fun LegalChips(options: List<String>, selected: String, onPick: (String) -> Unit) {
+    AppChipRow(options = options, selected = selected, onSelected = onPick)
+}

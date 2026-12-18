@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M3 surface тёмной схемы: без этого в dark-теме первый кадр светлый. -->
+    <color name="window_background">#1D100C</color>
+</resources>

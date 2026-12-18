@@ -1,0 +1,29 @@
+*.iml
+.gradle/
+.idea/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.png
+.kotlin/
+# Baseline/startup-профиль — генерируемый артефакт (:app:generateBaselineProfile),
+# см. dev/APK.md. В репозиторий не кладётся: 5 МБ текста, пересоздаётся одной командой.
+app/src/*/generated/baselineProfiles/
+# dev/: правила, доки, скилы и скрипты трекаются в git; генерируемое — нет
+# (device-shots, node_modules, кэши).
+dev/device-shots/
+# зависимости скила M3 (ставится npm install)
+node_modules/
+# Python-кэши скриптов
+__pycache__/
+*.pyc
+
+# dev/skills: превью прототипа, панели процесса и скриншоты — часть репозитория
+# (перекрывает общее правило *.png выше)
+!dev/skills/**/*.png
+# dev/docs/demo: скриншоты демо-примеров (перекрывает общее *.png)
+!dev/docs/demo/**/*.png

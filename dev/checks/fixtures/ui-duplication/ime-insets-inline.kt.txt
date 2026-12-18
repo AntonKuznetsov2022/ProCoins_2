@@ -1,0 +1,13 @@
+// expect: ime-insets-inline
+package ru.procoins.reborn.ui.components
+
+@Composable
+fun HandRolledPadding(inner: PaddingValues): PaddingValues = PaddingValues(
+    start = 16.dp,
+    end = 16.dp,
+    top = inner.calculateTopPadding() + 8.dp,
+    bottom = inner.calculateBottomPadding(),
+)
+
+@Composable
+fun LegalPadding(inner: PaddingValues): PaddingValues = appContentPadding(inner)

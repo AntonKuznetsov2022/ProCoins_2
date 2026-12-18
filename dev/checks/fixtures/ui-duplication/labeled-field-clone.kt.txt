@@ -1,0 +1,15 @@
+// expect: labeled-field-clone
+package ru.procoins.reborn.ui.components
+
+@Composable
+fun HandRolledLabeledField(label: String, value: String, onValue: (String) -> Unit) {
+    Column {
+        FieldLabel(label)
+        BasicTextField(value = value, onValueChange = onValue)
+    }
+}
+
+@Composable
+fun LegalLabeledField(label: String, value: String, onValue: (String) -> Unit) {
+    AppTextField(label = label, value = value, onValueChange = onValue)
+}

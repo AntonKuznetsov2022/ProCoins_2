@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#12141A</color>
+    <!-- M3 surface светлой схемы: windowBackground до первого кадра Compose. -->
+    <color name="window_background">#FFF8F6</color>
+</resources>

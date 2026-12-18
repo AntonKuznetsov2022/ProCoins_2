@@ -1,0 +1,105 @@
+/* M3-схема, сгенерирована scripts/make-scheme.mjs
+   primarySeed=#6750A4 secondarySeed=#6750A4 tertiarySeed=#7D5260 neutralSeed=#FFFFFF
+   variant=tonalSpot contrastLevel=0 palette=web
+   Библиотека: @material/material-color-utilities@0.2.7 (HCT, DynamicScheme) */
+:root {
+  --primary: #65558F;
+  --onPrimary: #FFFFFF;
+  --primaryContainer: #E9DDFF;
+  --onPrimaryContainer: #201047;
+  --inversePrimary: #CFBDFE;
+  --secondary: #625B71;
+  --onSecondary: #FFFFFF;
+  --secondaryContainer: #E8DEF8;
+  --onSecondaryContainer: #1E192B;
+  --tertiary: #7D5260;
+  --onTertiary: #FFFFFF;
+  --tertiaryContainer: #FFD9E3;
+  --onTertiaryContainer: #31111D;
+  --background: #F9F9F9;
+  --onBackground: #1A1C1C;
+  --surface: #F9F9F9;
+  --onSurface: #1A1C1C;
+  --surfaceVariant: #DBE4E6;
+  --onSurfaceVariant: #3F484A;
+  --surfaceTint: #65558F;
+  --inverseSurface: #2F3131;
+  --inverseOnSurface: #F0F1F1;
+  --error: #BA1A1A;
+  --onError: #FFFFFF;
+  --errorContainer: #FFDAD6;
+  --onErrorContainer: #410002;
+  --outline: #6F797A;
+  --outlineVariant: #BFC8CA;
+  --scrim: #000000;
+  --surfaceBright: #F9F9F9;
+  --surfaceDim: #DADADA;
+  --surfaceContainer: #EEEEEE;
+  --surfaceContainerHigh: #E8E8E8;
+  --surfaceContainerHighest: #E2E2E2;
+  --surfaceContainerLow: #F3F3F4;
+  --surfaceContainerLowest: #FFFFFF;
+  --primaryFixed: #E9DDFF;
+  --primaryFixedDim: #CFBDFE;
+  --onPrimaryFixed: #201047;
+  --onPrimaryFixedVariant: #4D3D75;
+  --secondaryFixed: #E8DEF8;
+  --secondaryFixedDim: #CBC2DB;
+  --onSecondaryFixed: #1E192B;
+  --onSecondaryFixedVariant: #4A4458;
+  --tertiaryFixed: #FFD9E3;
+  --tertiaryFixedDim: #EEB8C8;
+  --onTertiaryFixed: #31111D;
+  --onTertiaryFixedVariant: #633B48;
+}
+/* Тёмная тема: включается классом .dark (в Compose — darkColorScheme) */
+html.dark {
+  --primary: #CFBDFE;
+  --onPrimary: #36275D;
+  --primaryContainer: #4D3D75;
+  --onPrimaryContainer: #E9DDFF;
+  --inversePrimary: #65558F;
+  --secondary: #CBC2DB;
+  --onSecondary: #332D41;
+  --secondaryContainer: #4A4458;
+  --onSecondaryContainer: #E8DEF8;
+  --tertiary: #EEB8C8;
+  --onTertiary: #492532;
+  --tertiaryContainer: #633B48;
+  --onTertiaryContainer: #FFD9E3;
+  --background: #121414;
+  --onBackground: #E2E2E2;
+  --surface: #121414;
+  --onSurface: #E2E2E2;
+  --surfaceVariant: #3F484A;
+  --onSurfaceVariant: #BFC8CA;
+  --surfaceTint: #CFBDFE;
+  --inverseSurface: #E2E2E2;
+  --inverseOnSurface: #2F3131;
+  --error: #FFB4AB;
+  --onError: #690005;
+  --errorContainer: #93000A;
+  --onErrorContainer: #FFDAD6;
+  --outline: #899294;
+  --outlineVariant: #3F484A;
+  --scrim: #000000;
+  --surfaceBright: #37393A;
+  --surfaceDim: #121414;
+  --surfaceContainer: #1E2020;
+  --surfaceContainerHigh: #282A2B;
+  --surfaceContainerHighest: #333535;
+  --surfaceContainerLow: #1A1C1C;
+  --surfaceContainerLowest: #0C0F0F;
+  --primaryFixed: #E9DDFF;
+  --primaryFixedDim: #CFBDFE;
+  --onPrimaryFixed: #201047;
+  --onPrimaryFixedVariant: #4D3D75;
+  --secondaryFixed: #E8DEF8;
+  --secondaryFixedDim: #CBC2DB;
+  --onSecondaryFixed: #1E192B;
+  --onSecondaryFixedVariant: #4A4458;
+  --tertiaryFixed: #FFD9E3;
+  --tertiaryFixedDim: #EEB8C8;
+  --onTertiaryFixed: #31111D;
+  --onTertiaryFixedVariant: #633B48;
+}

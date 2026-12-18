@@ -1,0 +1,18 @@
+{
+  "screens": {
+    "index.html": {
+      "original": {
+        "kind": "web",
+        "size": "1440x1000"
+      },
+      "current": {
+        "kind": "app",
+        "size": "420x888"
+      }
+    }
+  },
+  "devices": [
+    "420x888"
+  ],
+  "format": "dsh-design-studio/page-settings@1"
+}

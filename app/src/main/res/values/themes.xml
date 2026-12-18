@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Тема окна: первый кадр до Compose. `windowBackground` = `surface` схемы, иначе холодный
+        старт мигает системным цветом (BRD-05 AC-3).
+
+        `enforce*Contrast` (API 29) и `windowLightNavigationBar` (API 27) выше `minSdk` 26:
+        на старых API платформа эти атрибуты игнорирует, а цвет иконок там выставляет
+        `WindowCompat.getInsetsController` в `MainActivity`. `tools:targetApi` говорит об этом
+        линту и не превращает безобидное игнорирование в ошибку сборки.
+    -->
+    <style name="Theme.ProCoinsReborn" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+</resources>

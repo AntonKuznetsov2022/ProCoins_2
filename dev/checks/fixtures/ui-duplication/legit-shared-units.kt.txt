@@ -1,0 +1,19 @@
+// expect: none
+package ru.procoins.reborn.ui.screens
+
+@Composable
+fun UsesSharedUnits(inner: PaddingValues, options: List<String>, selected: String) {
+    AppScreenScaffold(title = "...") { padding ->
+        Column(Modifier.padding(appContentPadding(padding))) {
+            AppChipRow(options = options, selected = selected, onSelected = {})
+            AppSearchField(value = "", onValueChange = {})
+            AppTextField(label = "label", value = "", onValueChange = {})
+            tabContentPadding(padding)
+        }
+    }
+}
+
+@Composable
+fun ScaffoldWithOnlyBottomBar() {
+    Scaffold(bottomBar = { Text("bar") }) { inner -> }
+}

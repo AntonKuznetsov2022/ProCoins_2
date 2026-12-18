@@ -1,0 +1,13 @@
+# Форматирование для IDE (AGENTS.md §9); механику стиля дополнительно проверяет
+# dev/tools/check-rules.ps1. Концы строк сознательно не задаются: в проекте исторически
+# смешаны CRLF и LF, нормализация — отдельная задача, а не часть change-set'а.
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts,java,xml,md,toml,ps1,properties}]
+indent_style = space
+indent_size = 4

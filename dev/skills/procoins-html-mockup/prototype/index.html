@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProCoins 2 — кликабельный HTML-макет 1:1</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside class="panel">
+  <h1>ProCoins 2 · HTML-макет</h1>
+  <p class="sub">Кликабельный прототип 1:1 с приложением: токены <code>Theme.kt</code>, типографика <code>Type.kt</code>, геометрия <code>dimens.xml</code>, строки <code>strings.xml</code>, иконки Material Icons и лист ProCoins. Эталоны — @Preview-рендеры от 16.12.2026. Прототип отдельный: код приложения не изменяется.</p>
+  <h2>Экран</h2>
+  <div id="panel-nav"></div>
+  <h2>Тема</h2>
+  <div class="row"><button id="th-light" class="on">Светлая</button><button id="th-dark">Тёмная</button></div>
+  <h2>Состояние</h2>
+  <div class="row" id="variant-row">
+    <button data-variant="content" class="on">Content</button>
+    <button data-variant="empty">Empty</button>
+    <button data-variant="error">Error</button>
+  </div>
+  <h2>Подсказки</h2>
+  <div class="legend">
+    <b>Демо-данные:</b> вход — <code>demo@procoins.ru</code> / <code>secret</code>; код блокировки — <code>1234</code>; кнопка «Сканировать QR чека» прикрепляет демо-чек с двумя позициями.<br><br>
+    <b>Быстрый ввод:</b> три секции «Поступления → Счета → Расходы»; поступления и счета листаются по 4 плитки, расходы — по 8 (2 яруса), точки под блоками; кольца поступлений/счетов светлые, дуга — только у расходов; у статьи с бюджетом под суммой серая строка «бюджет / процент». Тап по поступлению — форма дохода; тап по счёту — выбор счёта (подсветка) и шторка счёта; тап по статье — форма расхода (с выбранным счётом или без); «Отмена» снимает выбор. Жест: поступление → счёт — доход, счёт → статья — расход, счёт → счёт — перевод.<br><br>
+    <b>Операции:</b> лента месяцев (тап/свайп), поиск, фильтры, календарь в шапке; тап по дню — шторка дня, тап по строке — шторка операции («Изменить», «Копировать», «Удалить»).<br><br>
+    <b>Форма:</b> смена вида, выбор полей, дата, чек и позиции, метки, сохранение; правка из шторки операции и из покупки.<br><br>
+    <b>Переходы:</b> форма и создание кода въезжают справа за 240 мс (FastOutSlowIn), вкладки — без анимации, тулбар скрывается fade + scale 150 мс, шторки выезжают снизу.<br><br>
+    <b>Тема:</b> «Как в системе» в прототипе = светлая; «Светлая»/«Тёмная» и кнопки панели переключают обе схемы Theme.kt.
+  </div>
+</aside>
+
+<main class="stage">
+  <div class="phone-holder" id="phone-holder">
+    <div class="phone" id="phone">
+
+      <div class="statusbar" id="statusbar">
+        <span>7:14</span>
+        <span class="sb-icons">
+          <svg viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="8" width="2.4" height="4" rx=".6"/><rect x="4" y="6" width="2.4" height="6" rx=".6"/><rect x="8" y="3.5" width="2.4" height="8.5" rx=".6"/><rect x="12" y="1" width="2.4" height="11" rx="1.2"/></svg>
+          <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 10.8a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8zM4.2 6.6a5.4 5.4 0 0 1 7.6 0l-1.2 1.2a3.7 3.7 0 0 0-5.2 0zM1.4 3.8a9.3 9.3 0 0 1 13.2 0L13.4 5A7.6 7.6 0 0 0 2.6 5z"/></svg>
+          <svg viewBox="0 0 22 12" fill="currentColor"><rect x=".5" y="1" width="18" height="10" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.2" y="2.7" width="14.6" height="6.6" rx="1.2"/><rect x="20" y="4" width="1.6" height="4" rx=".8"/></svg>
+        </span>
+      </div>
+
+      <!-- ===== Бюджет (вкладка 1) ===== -->
+      <section class="screen" id="scr-budget">
+        <header class="topbar tabbar">
+          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
+        </header>
+        <div class="content tab budget" id="bud-content"></div>
+      </section>
+
+      <!-- ===== Быстрый ввод (главная вкладка) ===== -->
+      <section class="screen" id="scr-quickadd">
+        <header class="topbar tabbar">
+          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
+        </header>
+        <div class="content quick" id="qa-content"></div>
+      </section>
+
+      <!-- ===== Операции ===== -->
+      <section class="screen" id="scr-transactions">
+        <header class="topbar tabbar">
+          <div class="ttl"><div class="t brand">ProCoins 2</div><div class="s" id="tx-subtitle"></div></div>
+          <div class="actions">
+            <button class="icon-btn" id="tx-view-btn" data-act="tx-view-toggle" title="Календарь"></button>
+            <button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button>
+            <button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button>
+          </div>
+        </header>
+        <div class="content tx" id="tx-content">
+          <div class="sticky-head" id="tx-controls"></div>
+          <div class="tx-list" id="tx-list"></div>
+        </div>
+      </section>
+
+      <!-- ===== Счета (вкладка — экран-заглушка, наполнение отдельной задачей) ===== -->
+      <section class="screen" id="scr-accounts">
+        <header class="topbar tabbar">
+          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
+        </header>
+        <div class="content tab" id="acc-content"></div>
+      </section>
+
+      <!-- ===== Аналитика ===== -->
+      <section class="screen" id="scr-analytics">
+        <header class="topbar tabbar">
+          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
+        </header>
+        <div class="content tab" id="an-content"></div>
+      </section>
+
+      <!-- ===== Планы ===== -->
+      <section class="screen" id="scr-planning">
+        <header class="topbar tabbar">
+          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
+        </header>
+        <div class="content tab" id="pl-content"></div>
+      </section>
+
+      <!-- ===== Настройки (дочерний экран: открывается с аватара) ===== -->
+      <section class="screen" id="scr-settings">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="settings-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t">Настройки</div></div>
+        </header>
+        <div class="content tab" id="set-content"></div>
+      </section>
+
+      <!-- ===== Уведомления (дочерний экран-заглушка) ===== -->
+      <section class="screen" id="scr-notifications">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="notifications-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t">Уведомления</div></div>
+        </header>
+        <div class="content tab" id="notif-content"></div>
+      </section>
+
+      <!-- ===== Форма операции (дочерний экран, въезжает справа) ===== -->
+      <section class="screen" id="scr-form">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="form-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t" id="form-title">Новая операция</div></div>
+          <div class="actions" id="form-actions"></div>
+        </header>
+        <div class="content form" id="form-content"></div>
+      </section>
+
+      <!-- ===== Вход ===== -->
+      <section class="screen" id="scr-login">
+        <header class="topbar"><div class="ttl"><div class="t">ProCoins 2</div></div></header>
+        <div class="content login" id="login-content"></div>
+      </section>
+
+      <!-- ===== Замок ===== -->
+      <section class="screen" id="scr-lock">
+        <div class="pin-wrap" id="lock-content"></div>
+      </section>
+
+      <!-- ===== Создание кода ===== -->
+      <section class="screen" id="scr-pinsetup">
+        <button class="icon-btn pin-back" data-act="pin-back" data-icon="arrow_back" title="Назад"></button>
+        <div class="pin-wrap" id="pinsetup-content"></div>
+      </section>
+
+      <!-- ===== Плавающий тулбар + FAB ===== -->
+      <div class="toolbar-zone" id="toolbar-zone">
+        <nav class="ftoolbar" id="ftoolbar">
+          <button class="tab" data-act="tab" data-tab="budget" title="Бюджет"><span class="pill"></span></button>
+          <button class="tab" data-act="tab" data-tab="quickadd" title="Быстрый ввод"><span class="pill"></span></button>
+          <button class="tab" data-act="tab" data-tab="transactions" title="Операции"><span class="pill"></span></button>
+          <button class="tab" data-act="tab" data-tab="accounts" title="Счета"><span class="pill"></span></button>
+          <button class="tab" data-act="tab" data-tab="analytics" title="Аналитика"><span class="pill"></span></button>
+          <button class="tab" data-act="tab" data-tab="planning" title="Планы"><span class="pill"></span></button>
+        </nav>
+        <button class="fab" data-act="fab" title="Добавить операцию"></button>
+      </div>
+
+      <!-- ===== Оверлеи ===== -->
+      <div class="scrim" id="scrim" data-act="sheet-dismiss"></div>
+      <div class="sheet" id="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-body" id="sheet-body"></div>
+      </div>
+      <div class="menu-pop hidden" id="menu-pop"></div>
+      <div class="dialog-scrim" id="dialog-scrim"><div class="dialog" id="dialog-box"></div></div>
+      <div class="snackbar" id="snackbar"></div>
+      <div class="gesture"></div>
+    </div>
+  </div>
+</main>
+
+<script src="icons-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
