@@ -64,6 +64,13 @@ dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest
 # R8-отчёт: release без оптимизаций, затем повторный аудит
 ./gradlew :app:deadCodeAuditMarker -PdeadCodeAudit
 ./gradlew deadCodeAudit
+
+# аудит копипаста по токенам (PMD CPD): кластеры-кандидаты, не гейт;
+# -PcpdFailOnHits валит сборку (CI), -PcpdSourceDir/-PcpdMinTokens/-PcpdTop/-PcpdExclude
+./gradlew cpdAudit
+
+# самотест сигнатур дубли-гейта (фикстуры dev/checks/fixtures/ui-duplication)
+./gradlew checkDuplicationSignatures
 ```
 
 В Windows те же задачи запускаются через `.\gradlew.bat`; обёртки `dev/tools/check-rules.ps1`
@@ -95,9 +102,16 @@ dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest
 внутри `ui` · инлайновый `.dp` (кроме `0.dp`) · `GlobalScope`/`runBlocking`/`collectAsState()` ·
 `TODO`/`FIXME`/`HACK` · `android.*`-импорты в `domain` · `Text("…")`-литерал (кроме `·`/`›`
 и `$`-шаблонов) · `LiveData`/`findViewById` · `catch (Exception)` в ViewModel без проброса
-`CancellationException` · файл длиннее 1000 строк · схема Room
-(`VERSION` ↔ `app/schemas` ↔ цепочка миграций). Остальное (дубли
-компонентов, мёртвые API, поведение на устройстве) — ревью по §5–§7.
+`CancellationException` · файл длиннее 1000 строк · `!!`/`SharingStarted.Eagerly`/
+`Thread.sleep` · инлайновый дубль общего UI-юнита (сигнатуры дубли-гейта, самотест
+`checkDuplicationSignatures`, фикстуры `dev/checks/fixtures/ui-duplication`) · схема Room
+(`VERSION` ↔ `app/schemas` ↔ цепочка миграций). Остальное (мёртвые API,
+поведение на устройстве) — ревью по §5–§7.
+
+Портативный PowerShell-кит тех же сигнатур (fast-path для Windows/Cursor и перенос в другие
+приложения) — `dev/tools/duplication-kit/`; сигнатуры правятся только вместе с каноном в
+`dev/checks/root-checks.gradle.kts` и проверяются фикстурами. Копипаст-аудит по токенам —
+`./gradlew cpdAudit` (PMD CPD, pmd-dist 7.30.0 из Maven Central, кэш в `~/.gradle`).
 
 Ручной прогон: `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 Сессию для проверки синхронизации можно подставить только в debug-сборке:

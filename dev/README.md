@@ -12,12 +12,12 @@
 | `AGENTS.md` | правила проекта (перенесены из корня) | нет |
 | `APK.md` | сборка и отдача APK, baseline-профиль | нет |
 | `brd/` | BRD-документы (перенесены из `app/brd-*.md`) | нет |
-| `docs/` | аудит M3, TO-BE процесс, демо-материалы | нет |
+| `docs/` | аудит M3, TO-BE процесс, переносимый аудит-кит (с картой на ProCoins), демо-материалы | нет |
 | `design/` | изображения модели экранов | нет |
 | `device-shots/` | скриншоты с реального устройства | нет |
 | `skills/` | скилы агентов, дизайн-система, HTML-прототип | нет |
-| `tools/` | обёртки проверок и отдачи APK | нет |
-| `checks/` | Gradle-задачи проверок и ProGuard-правила аудита | да, только конфигурация сборки |
+| `tools/` | обёртки проверок и отдачи APK, duplication-kit (portable-кит дублей UI) | нет |
+| `checks/` | Gradle-задачи проверок (правила, дубли-гейт + самотест сигнатур, CPD-аудит, аудит мёртвого кода) и ProGuard-правила аудита | да, только конфигурация сборки |
 
 `dev/checks/*.gradle.kts` обязательны для конфигурации Gradle: корневой `build.gradle.kts`
 подключает `root-checks.gradle.kts`, а `app/build.gradle.kts` — `app-checks.gradle.kts`.
@@ -42,6 +42,7 @@
 dev/tools/quick-check.sh             # правила + ресурсы + компиляция (Linux/macOS)
 dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest"
 ./gradlew deadCodeAudit deadChecks   # аудит мёртвого кода и мёртвых проверок (кандидаты)
+./gradlew cpdAudit                   # аудит копипаста по токенам, PMD CPD (кандидаты)
 ./gradlew :app:checkCoverage         # line-покрытие по слоям
 dev/tools/apk-drop.sh                # сборка и раздача APK по tailnet
 ```
