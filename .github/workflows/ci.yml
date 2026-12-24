@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Гит-хуки: самотест commit-msg
         run: dev/tools/commit-msg-selftest.sh
+      - name: Контур проверок: самотест check-contour
+        run: dev/tools/check-contour-selftest.sh
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

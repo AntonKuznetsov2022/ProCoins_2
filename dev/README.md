@@ -44,6 +44,7 @@
 ./gradlew checkRules -PrulesPath=app/src/main/java/.../Foo.kt  # один файл
 dev/tools/quick-check.sh             # правила + ресурсы + компиляция (Linux/macOS)
 dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest"
+dev/tools/check-contour.sh            # контур проверок по диффу (§10): сам выбирает и запускает; --dry-run — план
 ./gradlew deadCodeAudit deadChecks   # аудит мёртвого кода и мёртвых проверок (кандидаты)
 ./gradlew cpdAudit                   # копипаст по токенам, PMD CPD 7.30.0 (кандидаты; -PcpdFailOnHits — гейт CI)
 dev/tools/scan-ui-duplication.sh     # дубли общих UI-юнитов (Linux; таблица — dev/checks/ui-duplication-signatures.json)
