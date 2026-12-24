@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -429,7 +431,15 @@ fun EmptyState(
     }
 }
 
-/** Строка настройки с переключателем: заголовок, необязательное пояснение и `Switch`. */
+/**
+ * Строка настройки с переключателем: заголовок, необязательное пояснение и `Switch`.
+ *
+ * Тап обрабатывает строка целиком (`toggleable` с ролью Switch), `Switch` — только
+ * отображение состояния: TalkBack читает одну merged-ноду «подпись, пояснение, состояние».
+ * Если кликабельным остаётся один переключатель, его speakable-текст — голое «On», и две
+ * включённые строки дают дубликат (ATF DuplicateSpeakableTextCheck, AGENTS §11.14).
+ * `switchTag` вешается на интерактивную строку, а не на `Switch`.
+ */
 @Composable
 fun AppSwitchRow(
     title: String,
@@ -441,7 +451,18 @@ fun AppSwitchRow(
     switchTag: String? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        // Тач-цель строки — не меньше 48dp (§10): отображаемый `Switch` бокс не резервирует,
+        // поэтому минимум задаёт сама строка.
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = dimensionResource(R.dimen.touch_target))
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .then(if (switchTag == null) Modifier else Modifier.testTag(switchTag)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -457,9 +478,8 @@ fun AppSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             enabled = enabled,
-            modifier = if (switchTag == null) Modifier else Modifier.testTag(switchTag),
         )
     }
 }

@@ -1,5 +1,5 @@
 # Автопроверка ProCoins 2 (dev/AGENTS.md §10).
-# На каждый PR и push в main: правила, тесты, линт, release-сборка с R8.
+# На каждый PR и push в main: правила, тесты, линт, ATF-доступность, release-сборка с R8.
 name: CI
 
 on:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   quality:
-    name: Правила, тесты, линт
+    name: Правила, тесты, линт, ATF
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -44,6 +44,21 @@ jobs:
 
       - name: Линт
         run: ./gradlew :app:lintDebug --stacktrace --console=plain
+
+      - name: ATF-доступность (compose-render check a11y)
+        env:
+          # Пин версии CLI и Gradle-плагина compose-ai-tools: без пина CLI в CI и
+          # локальные CLI могут разъехаться (VERSION_PIN.md, issue #1920). 2.112.0 —
+          # последняя версия, у которой и CLI, и Gradle-плагин уже в репозиториях:
+          # CLI новых релизов выходит раньше публикации плагина (2.115.3 не резолвится).
+          COMPOSE_PREVIEW_VERSION: '2.112.0'
+        run: |
+          export VERSION="$COMPOSE_PREVIEW_VERSION"
+          curl -fsSL https://raw.githubusercontent.com/yschimke/skills/main/scripts/install.sh \
+            | bash -s -- --cli-only --no-modify-path
+          # У установщика гарантированно линкуется compose-preview (алиас того же
+          # бинарника); отдельный compose-render появляется не в каждой версии.
+          "$HOME/.local/bin/compose-preview" check a11y --fail-on warnings --timeout 900
 
       - name: Отчёты тестов и линта
         if: always()
