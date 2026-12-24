@@ -1,0 +1,29 @@
+#!/bin/sh
+# commit-msg — тема коммита обязана содержать номер задачи Vikunja (AGENTS.md §9).
+# Формат: <тип>: #<номер> <суть>, пример: dev: #271 храповик покрытия.
+# Merge-коммиты не проверяются: их тему git собирает сам. Обход — git commit --no-verify.
+# Установка — dev/tools/install-hooks.sh, самотест — dev/tools/commit-msg-selftest.sh.
+set -u
+
+msg_file="${1:?commit-msg требует путь к файлу сообщения}"
+
+# Завершённый merge-коммит номер не обязан нести.
+git_dir=$(git rev-parse --git-dir 2>/dev/null || echo .git)
+if [ -f "$git_dir/MERGE_HEAD" ]; then
+    exit 0
+fi
+
+# Subject — первая строка файла, которая не комментарий и не пуста: комментарии git
+# вычищает после хука, поэтому строки, начинающиеся с #, брать в subject нельзя.
+subject=$(grep -vE '^(#|$)' "$msg_file" | head -n 1)
+
+if ! printf '%s\n' "$subject" | grep -qE '#[0-9]+'; then
+    {
+        echo "ОШИБКА: в теме коммита нет номера задачи Vikunja."
+        echo
+        echo "Формат: <тип>: #<номер> <суть>"
+        echo "Пример: dev: #271 храповик покрытия"
+        echo "Обход:  git commit --no-verify"
+    } >&2
+    exit 1
+fi

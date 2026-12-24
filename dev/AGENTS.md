@@ -277,6 +277,9 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
   по `git diff --stat HEAD~1` (добавленные + удалённые), ≤ 4 новых `.kt`. Сгенерированные
   `app/schemas/*.json`, `*.md` и материалы `dev/` (кроме `dev/checks`, `dev/tools`) в лимиты
   не входят. Проверяет `./gradlew checkChangeBudget` — до коммита и на границе сдачи.
+- Тема коммита — `<тип>: #<номер> <суть>` (номер задачи Vikunja, например `dev: #271 храповик
+  покрытия`); проверяет хук `dev/githooks/commit-msg`, установка — `dev/tools/install-hooks.sh`;
+  обход — `git commit --no-verify`.
 - Файл длиннее 1000 строк делится — лимит механически проверяет задача `checkRules`.
 - Новый use case, маппер, правило в `TransactionKind` / `Protocol`, разбор протокола или QR —
   с JVM-тестом в том же change-set; ViewModel — тест при нетривиальной логике `handleEvent`.

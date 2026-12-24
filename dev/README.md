@@ -47,6 +47,8 @@ dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest
 ./gradlew deadCodeAudit deadChecks   # аудит мёртвого кода и мёртвых проверок (кандидаты)
 ./gradlew cpdAudit                   # копипаст по токенам, PMD CPD 7.30.0 (кандидаты; -PcpdFailOnHits — гейт CI)
 dev/tools/scan-ui-duplication.sh     # дубли общих UI-юнитов (Linux; таблица — dev/checks/ui-duplication-signatures.json)
+dev/tools/install-hooks.sh           # включить гит-хуки (core.hooksPath = dev/githooks)
+dev/tools/commit-msg-selftest.sh     # самотест commit-msg-хука
 ./gradlew :app:checkCoverage         # line-покрытие по слоям
 ./gradlew checkChangeBudget          # бюджет change-set (AGENTS.md §9)
 dev/tools/apk-drop.sh                # сборка и раздача APK по tailnet
@@ -54,6 +56,24 @@ dev/tools/apk-drop.sh                # сборка и раздача APK по t
 
 В Windows те же обёртки лежат в `dev\tools\` (`.ps1`), например
 `.\dev\tools\quick-check.ps1 -Tests "ru.procoins.reborn.domain.model.LedgerMathTest"`.
+
+## Гит-хуки
+
+Хуки лежат в `dev/githooks/` и подключаются одной командой `dev/tools/install-hooks.sh`
+(ставит `git config core.hooksPath dev/githooks`; один раз на клон, путь относительный —
+работает и из подкаталогов).
+
+- `commit-msg` — тема коммита обязана содержать номер задачи Vikunja: `<тип>: #<номер> <суть>`,
+  например `dev: #271 храповик покрытия`. Без номера коммит отклоняется с примером формата;
+  merge-коммиты не проверяются; правило — AGENTS.md §9; обход для владельца —
+  `git commit --no-verify`. Проверка — самодостаточный POSIX sh: она обязана быть мгновенной
+  на каждый коммит, поэтому не ходит в Gradle (принцип «регулярные выражения живут только
+  в Gradle» — про механические правила кода в `checkRules`). Хук отклонит и переписывание
+  старых коммитов без номеров (rebase, cherry-pick) — на время такой работы хуки отключают:
+  `git config --unset core.hooksPath`.
+- `dev/tools/commit-msg-selftest.sh` — самотест хука на реальных коммитах во временном
+  репозитории: темы с номером и без, коммит из подкаталога, merge, `--no-verify`.
+  Запущен шагом в CI (.github/workflows/ci.yml); на Windows — в Git Bash.
 
 ## Что куда переехало
 
