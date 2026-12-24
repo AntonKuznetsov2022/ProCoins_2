@@ -1,5 +1,6 @@
 # Автопроверка ProCoins 2 (dev/AGENTS.md §10).
-# На каждый PR и push в main: правила, тесты, линт, ATF-доступность, release-сборка с R8.
+# На каждый PR и push в main: правила, тесты, линт, ATF-доступность, гейты §9/§10
+# (бюджет change-set, мёртвые проверки, дубли UI, копипаст) и release-сборка с R8.
 name: CI
 
 on:
@@ -17,14 +18,18 @@ concurrency:
 
 jobs:
   quality:
-    name: Правила, тесты, линт, ATF
+    name: Правила, тесты, линт, гейты, ATF
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Гит-хуки: самотест commit-msg
+        with:
+          # checkChangeBudget -PbudgetBase=origin/main: на PR нужен ref базовой ветки,
+          # а не только коммит слияния (по умолчанию checkout берёт один коммит).
+          fetch-depth: 0
+      - name: "Гит-хуки: самотест commit-msg"
         run: dev/tools/commit-msg-selftest.sh
-      - name: Контур проверок: самотест check-contour
+      - name: "Контур проверок: самотест check-contour"
         run: dev/tools/check-contour-selftest.sh
       - uses: actions/setup-java@v6
         with:
@@ -47,6 +52,31 @@ jobs:
       - name: Линт
         run: ./gradlew :app:lintDebug --stacktrace --console=plain
 
+      # shell: bash включает pipefail: падение Gradle не теряется за tee.
+      - name: Бюджет change-set (§9)
+        shell: bash
+        run: |
+          mkdir -p build/reports
+          ./gradlew checkChangeBudget -PbudgetBase=origin/main --stacktrace --console=plain 2>&1 | tee build/reports/change-budget.txt
+
+      - name: Мёртвые проверки
+        shell: bash
+        run: |
+          mkdir -p build/reports
+          ./gradlew deadChecks -PdeadChecksFailOnHits --stacktrace --console=plain 2>&1 | tee build/reports/dead-checks.txt
+
+      - name: Дубли UI
+        shell: bash
+        run: |
+          mkdir -p build/reports
+          dev/tools/scan-ui-duplication.sh 2>&1 | tee build/reports/scan-ui-duplication.txt
+
+      - name: Копипаст-аудит (CPD)
+        shell: bash
+        run: |
+          mkdir -p build/reports
+          ./gradlew cpdAudit -PcpdFailOnHits --stacktrace --console=plain 2>&1 | tee build/reports/cpd-audit.txt
+
       - name: ATF-доступность (compose-render check a11y)
         env:
           # Пин версии CLI и Gradle-плагина compose-ai-tools: без пина CLI в CI и
@@ -62,7 +92,7 @@ jobs:
           # бинарника); отдельный compose-render появляется не в каждой версии.
           "$HOME/.local/bin/compose-preview" check a11y --fail-on warnings --timeout 900
 
-      - name: Отчёты тестов и линта
+      - name: Отчёты проверок
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -71,6 +101,11 @@ jobs:
             app/build/reports/tests/testDebugUnitTest
             app/build/reports/coverage/test/debug
             app/build/reports/lint-results-debug.*
+            build/reports/change-budget.txt
+            build/reports/dead-checks.txt
+            build/reports/scan-ui-duplication.txt
+            build/reports/cpd-audit.txt
+            build/reports/cpd
           if-no-files-found: ignore
           retention-days: 14
 

@@ -764,10 +764,11 @@ tasks.register("deadCodeAudit") {
 
 tasks.register("deadChecks") {
     group = "verification"
-    description = "Мёртвые проверки: тавтологичные guard'ы и лишние обёртки (кандидаты)."
+    description = "Мёртвые проверки: тавтологичные guard'ы и лишние обёртки (кандидаты; -PdeadChecksFailOnHits — гейт CI)."
 
     val root = layout.projectDirectory.asFile
     val main = layout.projectDirectory.dir("app/src/main/java").asFile
+    val failOnHits = providers.gradleProperty("deadChecksFailOnHits").isPresent
 
     doLast {
         val patterns = listOf(
@@ -807,6 +808,9 @@ tasks.register("deadChecks") {
             println("deadChecks: 0 кандидатов")
         } else {
             println("deadChecks: " + count + " кандидат(ов); прочитать следующие строки, прежде чем удалять")
+            if (failOnHits) {
+                throw GradleException("deadChecks: " + count + " кандидат(ов) с -PdeadChecksFailOnHits")
+            }
         }
     }
 }
