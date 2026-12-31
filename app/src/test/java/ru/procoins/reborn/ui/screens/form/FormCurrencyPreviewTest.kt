@@ -168,10 +168,11 @@ class FormCurrencyPreviewTest {
     }
 
     private class RatesSession : SessionRepository {
-        private val sessionFlow = MutableStateFlow<Session?>(Session("u1", "s1", "", "a@b.c"))
+        private val sessionFlow = MutableStateFlow<Session?>(
+            Session("u1", "a@b.c", "token", Long.MAX_VALUE)
+        )
         override val session: Flow<Session?> = sessionFlow
         override val lastSyncAt: Flow<Long?> = MutableStateFlow(null)
-        override val autoSync: Flow<Boolean> = MutableStateFlow(true)
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.System)
 
         override suspend fun currentSession(): Session? = sessionFlow.value
@@ -184,7 +185,6 @@ class FormCurrencyPreviewTest {
         }
 
         override suspend fun markSynced(at: Long) = Unit
-        override suspend fun setAutoSync(enabled: Boolean) = Unit
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun cachedRates(): Map<String, Double> = mapOf("USD" to RATE)
         override suspend fun saveRates(rates: Map<String, Double>) = Unit

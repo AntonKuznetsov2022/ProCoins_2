@@ -1,5 +1,8 @@
 package ru.procoins.reborn.ui.screens.lock
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,15 +46,16 @@ class AppLockScreenTest : ComposeTestBase() {
         biometricEnabled: Boolean = false,
         biometricAvailable: Boolean = true,
         unlocking: Boolean = false,
+        rejected: Boolean = false,
     ) = AppLockUiState.Content(
         pinLength = 4,
         entered = entered,
         error = error,
-        attemptsLeft = 3,
         cooldownSeconds = cooldownSeconds,
         biometricEnabled = biometricEnabled,
         biometricAvailable = biometricAvailable,
         unlocking = unlocking,
+        rejected = rejected,
     )
 
     @Test
@@ -70,7 +74,6 @@ class AppLockScreenTest : ComposeTestBase() {
             biometrics = IntArray(1),
         )
         compose.onNodeWithText(text(R.string.lock_title)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.lock_subtitle)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.lock_error_wrong, 2)).assertIsDisplayed()
         compose.onNodeWithTag("lock_pin_dots").assertExists()
         compose.onNodeWithTag("lock_key_1").assertIsDisplayed()
@@ -130,6 +133,57 @@ class AppLockScreenTest : ComposeTestBase() {
         compose.onNodeWithTag("lock_action_forgot").assertDoesNotExist()
         compose.onNodeWithTag("lock_pin_dots").assertExists()
     }
+    @Test
+    fun rejectedCodeDisablesKeypadAndKeepsDots() {
+        content(
+            state(
+                entered = "1111",
+                rejected = true,
+                error = UiText.Res(R.string.lock_error_wrong, listOf(2)),
+            ),
+        )
+        compose.onNodeWithTag("lock_key_1").assertIsNotEnabled()
+        compose.onNodeWithTag("lock_pin_dots").assertExists()
+        compose.onNodeWithText(text(R.string.lock_error_wrong, 2)).assertIsDisplayed()
+    }
+
+    @Test
+    fun lockAndPinSetupShareKeypadAndDotsHeight() {
+        var setup by mutableStateOf(false)
+        setContent {
+            if (setup) {
+                PinSetupContent(
+                    state = PinSetupUiState.Content(
+                        step = PinSetupStep.Create,
+                        entered = "12",
+                        pinLength = 4,
+                        error = null,
+                        saving = false,
+                    ),
+                    onEvent = {},
+                    onCancel = {},
+                )
+            } else {
+                AppLockContent(
+                    state = state(entered = "12"),
+                    onEvent = {},
+                    onBiometric = {},
+                    onForgotPin = {},
+                )
+            }
+        }
+        val lockKeyTop = compose.onNodeWithTag("lock_key_1").fetchSemanticsNode().boundsInRoot.top
+        val lockDotsTop = compose.onNodeWithTag("lock_pin_dots").fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle { setup = true }
+        compose.waitForIdle()
+
+        val setupKeyTop = compose.onNodeWithTag("pin_setup_key_1").fetchSemanticsNode().boundsInRoot.top
+        val setupDotsTop = compose.onNodeWithTag("pin_setup_dots").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(lockKeyTop, setupKeyTop, 0.5f)
+        assertEquals(lockDotsTop, setupDotsTop, 0.5f)
+    }
+
     @Test
     fun emptyErrorLeavesNoEmptyTextForScreenReaders() {
         content(state())

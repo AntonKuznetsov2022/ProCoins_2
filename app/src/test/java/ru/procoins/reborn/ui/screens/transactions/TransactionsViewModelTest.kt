@@ -124,14 +124,12 @@ class TransactionsViewModelTest {
     private class StubSession : SessionRepository {
         override val session: Flow<Session?> = MutableStateFlow(null)
         override val lastSyncAt: Flow<Long?> = MutableStateFlow(null)
-        override val autoSync: Flow<Boolean> = MutableStateFlow(true)
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.System)
 
         override suspend fun currentSession(): Session? = null
         override suspend fun saveSession(session: Session) = Unit
         override suspend fun clearSession() = Unit
         override suspend fun markSynced(at: Long) = Unit
-        override suspend fun setAutoSync(enabled: Boolean) = Unit
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
         override suspend fun cachedRates(): Map<String, Double>? = null
         override suspend fun saveRates(rates: Map<String, Double>) = Unit

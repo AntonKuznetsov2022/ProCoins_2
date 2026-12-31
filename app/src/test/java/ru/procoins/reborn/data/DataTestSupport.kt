@@ -6,12 +6,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
 import org.robolectric.RuntimeEnvironment
 import ru.procoins.reborn.data.local.db.AppDatabase
+import ru.procoins.reborn.data.local.entity.AccountEntity
 import ru.procoins.reborn.data.local.entity.BudgetEntity
 import ru.procoins.reborn.data.local.entity.CategoryEntity
+import ru.procoins.reborn.data.local.entity.IconEntity
 import ru.procoins.reborn.data.local.entity.SubcategoryEntity
 import ru.procoins.reborn.data.local.entity.TagEntity
 import ru.procoins.reborn.data.local.entity.TagLinkEntity
 import ru.procoins.reborn.data.local.entity.TransactionEntity
+import ru.procoins.reborn.data.remote.LegacySession
 import ru.procoins.reborn.data.remote.ProCoinsRemote
 import ru.procoins.reborn.domain.model.Session
 import ru.procoins.reborn.domain.model.ThemeMode
@@ -67,6 +70,62 @@ internal fun txEntity(
     uid = uid,
 )
 
+internal fun accountEntity(
+    id: String,
+    name: String = id,
+    kind: String = "card",
+    currency: String = "RUB",
+    openingBalanceMinor: Long = 0L,
+    position: Int = 0,
+    archived: Boolean = false,
+    includeInBalance: Boolean = true,
+    showInReport: Boolean = true,
+    iconId: String = "",
+    version: Int = 1,
+    owner: String = "u1",
+    deletedAt: String = "",
+    dirty: Boolean = false,
+    serverId: String? = id,
+) = AccountEntity(
+    id = id,
+    name = name,
+    kind = kind,
+    currency = currency,
+    openingBalanceMinor = openingBalanceMinor,
+    position = position,
+    archived = archived,
+    includeInBalance = includeInBalance,
+    showInReport = showInReport,
+    iconId = iconId,
+    version = version,
+    owner = owner,
+    deletedAt = deletedAt,
+    dirty = dirty,
+    serverId = serverId,
+)
+
+internal fun iconEntity(
+    id: String,
+    code: String = id,
+    iconName: String = "CreditCard",
+    style: String = "outlined",
+    labelRu: String = id,
+    scopes: String = "account",
+    logo: String = "",
+    position: Int = 0,
+    active: Boolean = true,
+) = IconEntity(
+    id = id,
+    code = code,
+    iconName = iconName,
+    style = style,
+    labelRu = labelRu,
+    scopes = scopes,
+    logo = logo,
+    position = position,
+    active = active,
+)
+
 internal fun categoryEntity(
     id: String,
     type: String = "expense",
@@ -85,6 +144,7 @@ internal fun categoryEntity(
     multicurrency: String = "0",
     dataUp: String = "",
     uid: String = "u1",
+    serverId: String? = id,
 ) = CategoryEntity(
     id = id,
     type = type,
@@ -103,6 +163,7 @@ internal fun categoryEntity(
     multicurrency = multicurrency,
     dataUp = dataUp,
     uid = uid,
+    serverId = serverId,
 )
 
 internal fun subcategoryEntity(
@@ -167,13 +228,18 @@ internal fun tagLinkEntity(
 
 /** Сессия и настройки для тестов data-слоя: всё в памяти, без DataStore. */
 internal class FakeSessionRepository(
-    initial: Session? = Session(uid = "u1", ssid = "ssid", sspc = "sspc", email = "u@example.com"),
+    initial: Session? = Session(
+        userId = "u1",
+        email = "u@example.com",
+        token = "token",
+        expiresAt = Long.MAX_VALUE,
+    ),
 ) : SessionRepository {
 
     private val sessionFlow = MutableStateFlow(initial)
     private val lastSyncFlow = MutableStateFlow<Long?>(null)
-    private val autoSyncFlow = MutableStateFlow(true)
     private val themeFlow = MutableStateFlow(ThemeMode.System)
+    private val defaultAccountFlow = MutableStateFlow<String?>(null)
 
     var rates: Map<String, Double>? = null
     var savedRates: Map<String, Double>? = null
@@ -181,8 +247,8 @@ internal class FakeSessionRepository(
 
     override val session: Flow<Session?> = sessionFlow
     override val lastSyncAt: Flow<Long?> = lastSyncFlow
-    override val autoSync: Flow<Boolean> = autoSyncFlow
     override val themeMode: Flow<ThemeMode> = themeFlow
+    override val defaultAccountId: Flow<String?> = defaultAccountFlow
 
     override suspend fun currentSession(): Session? = sessionFlow.value
 
@@ -193,6 +259,7 @@ internal class FakeSessionRepository(
     override suspend fun clearSession() {
         sessionFlow.value = null
         lastSyncFlow.value = null
+        defaultAccountFlow.value = null
     }
 
     override suspend fun markSynced(at: Long) {
@@ -200,12 +267,12 @@ internal class FakeSessionRepository(
         lastSyncFlow.value = at
     }
 
-    override suspend fun setAutoSync(enabled: Boolean) {
-        autoSyncFlow.value = enabled
-    }
-
     override suspend fun setThemeMode(mode: ThemeMode) {
         themeFlow.value = mode
+    }
+
+    override suspend fun setDefaultAccountId(id: String?) {
+        defaultAccountFlow.value = id
     }
 
     override suspend fun cachedRates(): Map<String, Double>? = rates
@@ -213,6 +280,14 @@ internal class FakeSessionRepository(
     override suspend fun saveRates(rates: Map<String, Double>) {
         savedRates = rates
         this.rates = rates
+    }
+
+    var tagLinkRepair = false
+
+    override suspend fun takeTagLinkRepair(): Boolean {
+        val pending = tagLinkRepair
+        tagLinkRepair = false
+        return pending
     }
 }
 
@@ -224,25 +299,18 @@ internal class FakeRemoteApi : ProCoinsRemote {
     var lastSince: Map<String, String>? = null
     var lastSettings: JSONObject? = null
 
-    var loginHandler: suspend (String, String) -> Pair<Session, JSONObject> = { email, _ ->
-        Session(uid = "u1", ssid = "ssid", sspc = "sspc", email = email) to JSONObject()
+    var syncHandler: suspend (LegacySession, Map<String, String>) -> JSONObject = { _, _ ->
+        JSONObject()
     }
-    var syncHandler: suspend (Session, Map<String, String>) -> JSONObject = { _, _ -> JSONObject() }
     var pushHandler: suspend (
         String,
         List<JSONObject>,
     ) -> Map<String, String> = { _, items ->
         items.associate { it.optString("ID") to "2026-12-15 10:00:00" }
     }
-    var ratesHandler: suspend () -> Map<String, Double> = { mapOf("USD" to 90.0) }
-
-    override suspend fun login(email: String, password: String): Pair<Session, JSONObject> {
-        calls += "login"
-        return loginHandler(email, password)
-    }
 
     override suspend fun sync(
-        session: Session,
+        session: LegacySession,
         since: Map<String, String>,
         settings: JSONObject,
     ): JSONObject {
@@ -256,17 +324,12 @@ internal class FakeRemoteApi : ProCoinsRemote {
         tag: String,
         arrayKey: String,
         responseKey: String,
-        session: Session,
+        session: LegacySession,
         items: List<JSONObject>,
     ): Map<String, String> {
         calls += "push:$tag"
         pushed[tag] = items
         return pushHandler(tag, items)
-    }
-
-    override suspend fun rates(): Map<String, Double> {
-        calls += "rates"
-        return ratesHandler()
     }
 
 }

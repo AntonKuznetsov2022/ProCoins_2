@@ -1,8 +1,5 @@
 package ru.procoins.reborn.data
 
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import androidx.work.testing.WorkManagerTestInitHelper
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -22,12 +19,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import ru.procoins.reborn.data.local.db.AppDatabase
 import ru.procoins.reborn.data.remote.ApiErrorException
+import ru.procoins.reborn.data.remote.LegacySession
 import ru.procoins.reborn.data.remote.apiCall
 import ru.procoins.reborn.data.repository.SyncRepositoryImpl
-import ru.procoins.reborn.data.sync.WorkManagerAutoSyncScheduler
 import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppError
-import ru.procoins.reborn.domain.model.Session
 
 /** Синхронизация поверх in-memory Room и фейкового HTTP: порядок push → pull и ошибки. */
 @RunWith(RobolectricTestRunner::class)
@@ -38,13 +34,14 @@ class SyncRepositoryTest {
     private lateinit var store: FakeSessionRepository
     private lateinit var api: FakeRemoteApi
     private lateinit var repo: SyncRepositoryImpl
+    private val legacy = LegacySession("u1", "ssid", "sspc")
 
     @Before
     fun setUp() {
         db = roomDatabase()
         store = FakeSessionRepository()
         api = FakeRemoteApi()
-        repo = SyncRepositoryImpl(db, api, store)
+        repo = SyncRepositoryImpl(db, api, store, legacy)
     }
 
     @After
@@ -120,7 +117,33 @@ class SyncRepositoryTest {
     }
 
     @Test
-    fun `ошибка push фиксируется предупреждением, а пропущенный DATA_UP берётся из времени сервера`() =
+    fun `починка переотправляет чистые метки и их связи`() = runBlocking {
+        db.tags().upsert(listOf(tagEntity(id = "tag1", name = "Дом", dataUp = "2026-12-15 10:00:00")))
+        db.tagLinks().upsert(
+            listOf(
+                tagLinkEntity(
+                    id = "l1",
+                    operationId = "t1",
+                    tagId = "tag1",
+                    dataUp = "2026-12-15 10:00:00",
+                )
+            )
+        )
+        store.rates = mapOf("USD" to 90.0)
+        api.pushHandler = { _, items -> items.associate { it.getString("ID") to "2026-12-15 09:00:00" } }
+        store.tagLinkRepair = true
+
+        val result = repo.sync() as ApiResult.Ok
+
+        assertEquals(2, result.value.pushed)
+        assertEquals("tag1", api.pushed["tags.insert"]!!.single().getString("ID"))
+        assertEquals("l1", api.pushed["tags_link.insert"]!!.single().getString("ID"))
+        assertTrue(db.tags().dirty().isEmpty())
+        assertTrue(db.tagLinks().dirty().isEmpty())
+    }
+
+    @Test
+    fun `неподтверждённая сервером строка остаётся грязной и уходит повторно`() =
         runBlocking {
             db.categories().upsert(listOf(categoryEntity(id = "c1"), categoryEntity(id = "c2")))
             db.subcategories().upsert(listOf(subcategoryEntity(id = "s1")))
@@ -134,16 +157,17 @@ class SyncRepositoryTest {
 
             val result = repo.sync() as ApiResult.Ok
 
-            assertEquals(2, result.value.pushed)
-            assertEquals(1, result.value.warnings)
+            assertEquals(1, result.value.pushed)
+            assertEquals(2, result.value.warnings)
             assertEquals(
                 listOf("push:category.insert", "push:subcategory.insert", "sync"),
                 api.calls,
             )
             val categories = db.categories().active().associateBy { it.id }
             assertEquals("2026-12-15 09:00:00", categories["c1"]!!.dataUp)
-            val fallback = categories["c2"]!!.dataUp
-            assertTrue(fallback.matches(Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}""")))
+            // Сервер вернул DATA_UP только для c1: c2 не подтверждена и должна уйти снова.
+            assertEquals("", categories["c2"]!!.dataUp)
+            assertEquals(listOf("c2"), db.categories().dirty().map { it.id })
             assertEquals("", db.subcategories().active().single().dataUp)
             assertNotNull(store.currentSession())
         }
@@ -151,7 +175,7 @@ class SyncRepositoryTest {
     @Test
     fun `sync без сессии сразу возвращает SessionExpired, не вызывая сеть`() = runBlocking {
         store = FakeSessionRepository(null)
-        repo = SyncRepositoryImpl(db, api, store)
+        repo = SyncRepositoryImpl(db, api, store, legacy)
 
         val result = repo.sync()
 
@@ -193,77 +217,6 @@ class SyncRepositoryTest {
     }
 
     @Test
-    fun `login сохраняет сессию, применяет payload и чистит данные прошлого uid`() = runBlocking {
-        db.categories().upsert(
-            listOf(
-                categoryEntity(id = "old1", uid = "old"),
-                categoryEntity(id = "u1row", uid = "u1"),
-                categoryEntity(id = "u2row", uid = "u2"),
-            ),
-        )
-        db.transactions().upsert(listOf(txEntity(id = "old-tx", uid = "old")))
-        store = FakeSessionRepository(Session("old", "oldssid", "oldsspc", "old@example.com"))
-        repo = SyncRepositoryImpl(db, api, store)
-        var loginEmail = ""
-        api.loginHandler = { email, _ ->
-            loginEmail = email
-            Session("u1", "newssid", "newsspc", email) to fullPayload()
-        }
-
-        val result = repo.login("user@example.com", "secret")
-
-        assertEquals(ApiResult.Ok(Unit), result)
-        assertEquals("user@example.com", loginEmail)
-        assertEquals(Session("u1", "newssid", "newsspc", "user@example.com"), store.currentSession())
-        assertNotNull(store.markSyncedAt)
-        assertEquals(mapOf("USD" to 90.0), store.savedRates)
-        assertEquals(listOf("login", "rates"), api.calls)
-        assertTrue(db.categories().active().none { it.uid == "old" })
-        assertNull(db.transactions().byId("old-tx"))
-        assertTrue(db.categories().active().any { it.id == "u1row" })
-        assertTrue(db.categories().active().any { it.id == "u2row" })
-        val pulledTx = db.transactions().byId("new-tx")!!
-        assertEquals("u1", pulledTx.uid)
-        assertEquals(7, pulledTx.period)
-        assertEquals("it", pulledTx.iteration)
-        assertEquals("img", pulledTx.imageUri)
-        assertEquals("d2", pulledTx.data2)
-        assertEquals("ch", pulledTx.child)
-        assertEquals("split", pulledTx.idSplit)
-        assertEquals("other", db.transactions().byId("other-tx")!!.uid)
-        assertEquals("Новая категория", db.categories().active().first { it.id == "new-cat" }.name)
-        assertEquals("u1", db.subcategories().active().first { it.id == "new-sub" }.uid)
-        assertEquals(1, db.budgets().active().size)
-        assertEquals("Дом", db.tags().byId("new-tag")?.name)
-        assertEquals(listOf("new-tag"), db.tagLinks().tagIds("new-tx"))
-    }
-
-    @Test
-    fun `login тем же uid не удаляет локальные данные`() = runBlocking {
-        db.categories().upsert(listOf(categoryEntity(id = "keep", uid = "u1")))
-        store.rates = mapOf("USD" to 90.0)
-        api.loginHandler = { email, _ ->
-            Session("u1", "ssid", "sspc", email) to JSONObject()
-        }
-
-        assertEquals(ApiResult.Ok(Unit), repo.login("user@example.com", "secret"))
-        assertNotNull(db.categories().active().firstOrNull { it.id == "keep" })
-        assertNull(db.transactions().byId("missing"))
-    }
-
-    @Test
-    fun `ошибка login не меняет сессию и не подменяет сессию новой`() = runBlocking {
-        val before = store.currentSession()
-        api.loginHandler = { _, _ -> throw ApiErrorException(AppError.Server("bad")) }
-
-        val result = repo.login("user@example.com", "bad")
-
-        assertEquals(ApiResult.Failure(AppError.Server("bad")), result)
-        assertEquals(before, store.currentSession())
-        assertEquals(listOf("login"), api.calls)
-    }
-
-    @Test
     fun `pull раскладывает все таблицы, заполняет пустой UID и пропускает не-объекты`() = runBlocking {
         db.categories().upsert(listOf(categoryEntity(id = "new-cat", name = "Старое", dataUp = "old")))
         store.rates = mapOf("USD" to 90.0)
@@ -281,50 +234,6 @@ class SyncRepositoryTest {
         assertEquals("u1", db.budgets().active().single().uid)
         assertEquals("u1", db.tags().byId("new-tag")?.uid)
         assertEquals("u1", db.tagLinks().dirty().single().uid)
-    }
-
-    @Test
-    fun `logout удаляет локальные данные только текущего uid`() = runBlocking {
-        db.categories().upsert(
-            listOf(categoryEntity(id = "mine", uid = "u1"), categoryEntity(id = "other", uid = "u2")),
-        )
-        db.transactions().upsert(listOf(txEntity(id = "mine-tx", uid = "u1")))
-
-        repo.logout()
-
-        assertNull(store.currentSession())
-        assertNull(db.categories().active().firstOrNull { it.id == "mine" })
-        assertNull(db.transactions().byId("mine-tx"))
-        assertNotNull(db.categories().active().firstOrNull { it.id == "other" })
-    }
-
-    @Test
-    fun `logout без сессии просто очищает сессию`() = runBlocking {
-        store = FakeSessionRepository(null)
-        repo = SyncRepositoryImpl(db, api, store)
-
-        repo.logout()
-
-        assertNull(store.currentSession())
-        assertTrue(api.calls.isEmpty())
-    }
-
-    @Test
-    fun `курсы кэшируются, а их сбой не валит синхронизацию`() = runBlocking {
-        store.rates = null
-        api.ratesHandler = { mapOf("EUR" to 100.0) }
-
-        assertTrue(repo.sync() is ApiResult.Ok)
-        assertEquals(mapOf("EUR" to 100.0), store.savedRates)
-        assertTrue(api.calls.contains("rates"))
-
-        api.calls.clear()
-        store.rates = null
-        store.savedRates = null
-        api.ratesHandler = { throw IOException("offline") }
-        assertTrue(repo.sync() is ApiResult.Ok)
-        assertNull(store.savedRates)
-        assertTrue(api.calls.contains("rates"))
     }
 
     @Test
@@ -351,19 +260,6 @@ class SyncRepositoryTest {
     fun `apiCall пробрасывает отмену`() = runBlocking {
         try {
             apiCall<Int> { throw CancellationException("stop") }
-            error("Ожидалась CancellationException")
-        } catch (e: CancellationException) {
-            assertEquals("stop", e.message)
-        }
-    }
-
-    @Test
-    fun `отмена при обновлении курсов пробрасывается из sync`() = runBlocking {
-        store.rates = null
-        api.ratesHandler = { throw CancellationException("stop") }
-
-        try {
-            repo.sync()
             error("Ожидалась CancellationException")
         } catch (e: CancellationException) {
             assertEquals("stop", e.message)
@@ -467,30 +363,3 @@ class SyncRepositoryTest {
     }
 }
 
-/** Планировщик периодической синхронизации: уникальная работа включается и снимается. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
-class SyncSchedulerTest {
-
-    @Test
-    fun `планировщик включает уникальную периодическую работу и отменяет её`() {
-        val context = RuntimeEnvironment.getApplication()
-        WorkManagerTestInitHelper.initializeTestWorkManager(context)
-        val scheduler = WorkManagerAutoSyncScheduler(context)
-
-        scheduler.setEnabled(true)
-        scheduler.setEnabled(true)
-        val enabled = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork("procoins-periodic-sync")
-            .get()
-        assertEquals(1, enabled.size)
-        assertEquals(WorkInfo.State.ENQUEUED, enabled.single().state)
-
-        scheduler.setEnabled(false)
-        val cancelled = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork("procoins-periodic-sync")
-            .get()
-        assertEquals(1, cancelled.size)
-        assertEquals(WorkInfo.State.CANCELLED, cancelled.single().state)
-    }
-}

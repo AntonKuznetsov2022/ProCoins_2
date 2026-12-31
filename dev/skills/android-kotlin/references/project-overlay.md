@@ -1,6 +1,6 @@
 # Project overlay: what is project-specific and must not be universal
 
-## This repository (ProCoins 2)
+## This repository (GoPinkMoney)
 
 Source of truth: `dev/AGENTS.md`. The design half is
 [`../../material-3/references/procoins-overlay.md`](../../material-3/references/procoins-overlay.md)

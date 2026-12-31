@@ -1,0 +1,11 @@
+// schemas: 1=entries(id) 3=entries(id)
+// expect: schema-gap,schema-migration,schema-version
+abstract class AppDatabase {
+    companion object {
+        const val VERSION = 2
+    }
+}
+
+object AppMigrations {
+    val ALL: Array<Migration> = arrayOf()
+}

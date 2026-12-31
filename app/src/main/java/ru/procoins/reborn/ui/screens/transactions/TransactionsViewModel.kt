@@ -116,7 +116,6 @@ sealed interface TransactionsUiState {
         val groups: List<DayGroupUi>,
         /** Календарь того же отфильтрованного месяца: сетка пн–вс с итогами дня. */
         val calendar: CalendarMonthUi = calendarMonth(month, groups),
-        val count: Int,
         val query: String,
         val filter: TransactionsFilter,
         /** Название счёта, по которому включён фильтр; `null` — фильтра нет. */
@@ -324,7 +323,6 @@ class TransactionsViewModel(
             month = monthKey,
             groups = rows.groups,
             calendar = calendar,
-            count = rows.count,
             query = input.query,
             filter = input.filter,
             accountFilterName = accountId?.let { id ->

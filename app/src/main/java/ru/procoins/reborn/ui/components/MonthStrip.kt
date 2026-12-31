@@ -171,28 +171,28 @@ internal fun monthStripShowsYear(month: MonthKey, centered: MonthKey): Boolean =
     month.year != centered.year
 
 /** Направление перелистывания по горизонтальному свайпу: вправо — назад, влево — вперёд. */
-internal enum class MonthSwipeDirection { Previous, Next }
+internal enum class HorizontalSwipeDirection { Previous, Next }
 
 /**
- * Куда перелистнуть месяц по накопленному горизонтальному сдвигу [dragPx]. Сдвиг меньше
- * [thresholdPx] в любую сторону игнорируется: короткое дрожание пальца при тапе месяц не меняет.
+ * Куда перелистнуть страницу по накопленному горизонтальному сдвигу [dragPx]. Сдвиг меньше
+ * [thresholdPx] в любую сторону игнорируется: короткое дрожание пальца при тапе страницу не меняет.
  */
-internal fun monthSwipeDirection(dragPx: Float, thresholdPx: Float): MonthSwipeDirection? = when {
-    dragPx >= thresholdPx -> MonthSwipeDirection.Previous
-    dragPx <= -thresholdPx -> MonthSwipeDirection.Next
+internal fun horizontalSwipeDirection(dragPx: Float, thresholdPx: Float): HorizontalSwipeDirection? = when {
+    dragPx >= thresholdPx -> HorizontalSwipeDirection.Previous
+    dragPx <= -thresholdPx -> HorizontalSwipeDirection.Next
     else -> null
 }
 
 /**
- * Модификатор горизонтального свайпа по карточкам операций. Вертикальный скролл списка не
- * перехватывается: Compose распознаёт только горизонтальный жест после touch slop.
+ * Модификатор горизонтального свайпа по странице (месяц, вид операции). Вертикальный скролл
+ * содержимого не перехватывается: Compose распознаёт только горизонтальный жест после touch slop.
  */
 @Composable
-internal fun Modifier.monthSwipe(
+internal fun Modifier.horizontalSwipe(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ): Modifier {
-    val threshold = dimensionResource(R.dimen.month_swipe_threshold)
+    val threshold = dimensionResource(R.dimen.horizontal_swipe_threshold)
     val thresholdPx = with(LocalDensity.current) { threshold.toPx() }
     val currentOnPrevious by rememberUpdatedState(onPrevious)
     val currentOnNext by rememberUpdatedState(onNext)
@@ -205,9 +205,9 @@ internal fun Modifier.monthSwipe(
                 totalDrag += dragAmount
             },
             onDragEnd = {
-                when (monthSwipeDirection(totalDrag, thresholdPx)) {
-                    MonthSwipeDirection.Previous -> currentOnPrevious()
-                    MonthSwipeDirection.Next -> currentOnNext()
+                when (horizontalSwipeDirection(totalDrag, thresholdPx)) {
+                    HorizontalSwipeDirection.Previous -> currentOnPrevious()
+                    HorizontalSwipeDirection.Next -> currentOnNext()
                     null -> Unit
                 }
                 totalDrag = 0f

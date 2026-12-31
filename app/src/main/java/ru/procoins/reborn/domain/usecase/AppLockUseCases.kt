@@ -2,12 +2,9 @@ package ru.procoins.reborn.domain.usecase
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import ru.procoins.reborn.domain.model.AppLockResult
 import ru.procoins.reborn.domain.model.AppLockSession
 import ru.procoins.reborn.domain.model.AppLockSettings
@@ -71,32 +68,22 @@ class UnlockSessionUseCase(private val session: AppLockSession) {
 }
 
 /**
- * Подготовка данных после успешного входа: синхронизация и прогрев снимка базы, чтобы обзор
- * открылся готовым. Сеть не держит вход дольше [SYNC_GATE_MILLIS]: обмен идёт в [scope]
- * приложения ([SyncOnEntryUseCase] — один раз за процесс) и, если не успел, досинхронизируется
- * после разблокировки — `SynchronizeUseCase` сбросит снимок, и экраны обновятся сами. Ошибки
- * чтения базы вход тоже не блокируют: замок не должен превращаться в экран с вечным индикатором.
+ * Подготовка данных после успешного входа: прогрев снимка базы, чтобы обзор открылся готовым.
+ * Синхронизацию запускает вход в приложение (первый запуск и возврат из фона), поэтому замку
+ * она не нужна и вход не зависит от сети. Ошибки чтения базы вход не блокируют: замок не должен
+ * превращаться в экран с вечным индикатором.
  */
 class PrepareAfterUnlockUseCase(
-    private val syncOnEntry: SyncOnEntryUseCase,
     private val snapshotCache: LedgerSnapshotCache,
-    private val scope: CoroutineScope,
 ) {
     suspend operator fun invoke() {
         try {
-            val sync = scope.launch { syncOnEntry() }
-            withTimeoutOrNull(SYNC_GATE_MILLIS) { sync.join() }
             snapshotCache.get()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Подготовка — best effort: вход не должен зависеть от сети или чтения базы.
+            // Подготовка — best effort: чтение базы не должно ломать разблокировку.
         }
-    }
-
-    companion object {
-        /** Дольше этого замок сеть не ждёт: дальше синк дотянут WorkManager или кнопка обновления. */
-        const val SYNC_GATE_MILLIS = 3_000L
     }
 }
 

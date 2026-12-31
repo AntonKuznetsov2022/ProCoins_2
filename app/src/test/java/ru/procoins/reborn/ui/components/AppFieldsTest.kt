@@ -1,6 +1,7 @@
 package ru.procoins.reborn.ui.components
 
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,8 +12,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,7 +30,7 @@ import ru.procoins.reborn.R
 import ru.procoins.reborn.domain.model.Tag
 import ru.procoins.reborn.ui.ComposeTestBase
 
-/** AppFields: ввод, подпись, плейсхолдер, select-меню, поиск с очисткой и метки. */
+/** AppFields: ввод, подпись, плейсхолдер, выбор в шторке, поиск с очисткой и метки. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h1000dp-xxhdpi")
 class AppFieldsTest : ComposeTestBase() {
@@ -70,33 +73,32 @@ class AppFieldsTest : ComposeTestBase() {
     }
 
     @Test
-    fun selectFieldShowsValueAndOpensMenuToEmitSelection() {
-        var expanded by mutableStateOf(false)
+    fun pickerFieldShowsValueAndOpensSheetToEmitSelection() {
         var picked: String? = null
         setContent {
-            AppSelectField(
+            AppPickerField(
                 value = "Карта",
                 label = "Счёт",
-                expanded = expanded,
-                onExpandedChange = { expanded = it },
+                title = "Тип счёта",
+                options = listOf(
+                    FormPickerOption(
+                        id = "cash",
+                        name = "Наличные",
+                        icon = Icons.Outlined.Payments,
+                        testTag = "option_cash",
+                    ),
+                ),
+                selectedId = "card",
+                onSelect = { picked = it },
                 testTag = "field_account",
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Наличные") },
-                    onClick = {
-                        picked = "cash"
-                        expanded = false
-                    },
-                    modifier = Modifier.testTag("option_cash"),
-                )
-            }
+            )
         }
         compose.onNodeWithText("СЧЁТ").assertIsDisplayed()
         compose.onNodeWithText("Карта").assertIsDisplayed()
         compose.onNodeWithTag("field_account").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Наличные").assertIsDisplayed()
-        compose.onNodeWithTag("option_cash").performClick()
+        compose.onNodeWithText("Тип счёта").assertIsDisplayed()
+        compose.onNodeWithTag("option_cash").assertIsDisplayed().performClick()
         assertEquals("cash", picked)
     }
 
@@ -132,8 +134,13 @@ class AppFieldsTest : ComposeTestBase() {
         }
         compose.onNodeWithText("Метки").assertIsDisplayed()
         compose.onNodeWithText("еда").assertIsDisplayed()
+        // У выбранной метки есть крестик: убрать можно сразу из поля, не открывая шторку.
+        compose.onNodeWithContentDescription(text(R.string.tag_remove, "еда")).performClick()
+        assertEquals(listOf("t1"), toggled)
+        toggled.clear()
         compose.onNodeWithTag("field_tags").performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("tag_option_t1").assertIsSelected()
         compose.onNodeWithTag("tag_option_t2").performClick()
         assertEquals(listOf("t2"), toggled)
     }
@@ -149,7 +156,9 @@ class AppFieldsTest : ComposeTestBase() {
                 onCreate = { created += it },
             )
         }
-        compose.onNodeWithTag("field_tags").performTextInput("спорт")
+        compose.onNodeWithTag("field_tags").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("tag_search").performTextInput("спорт")
         compose.waitForIdle()
         compose.onNodeWithTag("tag_create").performClick()
         assertEquals(listOf("спорт"), created)

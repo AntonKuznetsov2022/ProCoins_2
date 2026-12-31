@@ -5,7 +5,7 @@ description: >
   exact component APIs and behaviour for 30+ components, adaptive layout, navigation, theming,
   M3 Expressive. Use when writing or fixing Compose code for a specific M3 component and the
   exact API or behaviour matters. Not for screen design, palettes or UX review (use
-  m3-mobile-design) and not for ProCoins tokens (use procoins-design-system; project overlay
+  m3-mobile-design) and not for GoPinkMoney tokens (use procoins-design-system; project overlay
   in references/procoins-overlay.md).
 user-invokable: true
 argument-hint: "[component|theme|layout|scaffold|audit] [description or URL]"
@@ -13,7 +13,7 @@ argument-hint: "[component|theme|layout|scaffold|audit] [description or URL]"
 
 # Material Design 3
 
-In ProCoins 2 dynamic color is off and the palette is the static «Пульс» scheme in `Theme.kt`.
+In GoPinkMoney dynamic color is off and the palette is the static «Пульс» scheme in `Theme.kt`.
 Read [`references/procoins-overlay.md`](references/procoins-overlay.md) before the samples below.
 A sample with `dynamicColor = true` or an 8dp grid is the generic MD3 app, not this one.
 
@@ -670,10 +670,10 @@ Status thresholds: **pass** (7+), **warn** (4-6), **fail** (0-3)
 - `references/navigation-patterns.md` — Navigation selection, Compose-first adaptive patterns
 - `references/layout-and-responsive.md` — Breakpoints, canonical layouts, insets, foldables
 - `references/theming-and-dynamic-color.md` — Theming: Compose first, then Flutter and web
-- `references/procoins-overlay.md` — **local addition**: the ProCoins 2 binding (tokens, components,
+- `references/procoins-overlay.md` — **local addition**: the GoPinkMoney binding (tokens, components,
   geometry, audit procedure, out-of-scope guidance for this workspace)
 
-## This workspace: ProCoins 2
+## This workspace: GoPinkMoney
 
 Read [`references/procoins-overlay.md`](references/procoins-overlay.md) **before** applying any
 guidance above. That overlay is the project's binding: a static branded `ColorScheme` instead of

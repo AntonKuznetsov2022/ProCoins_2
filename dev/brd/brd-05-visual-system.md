@@ -2,11 +2,11 @@
 
 ## 1. Overview
 
-**Фича.** Перевод цветовой системы `ProCoins 2` на согласованную палитру «Пульс»: Fidelity
+**Фича.** Перевод цветовой системы `GoPinkMoney` на согласованную палитру «Пульс»: Fidelity
 seed `#FF692D` плюс кастомные secondary/tertiary/error, все 48 ролей `ColorScheme` в светлой и
 тёмной темах, затем семантика D1' (`AppColors.success` для дохода, `primaryContainer` для
 бренд-заливок, `primary` для тонкой графики, `error` для расхода и ошибок). Шкала типографики —
-шесть базовых размеров и восемь слотов плюс `S7TopBar` (M3 `titleLarge`) для стандартной шапки
+шесть базовых размеров и восемь слотов, `S6-small` (мета плитки) и `S7TopBar` (M3 `titleLarge`) для стандартной шапки
 (§3.3) и не расширяется; геометрия переведена на стандарт прототипа «Пульс» (D3',
 §3.4).
 
@@ -124,11 +124,15 @@ teal-входы (`#005C55`/`#005F29`/`#FCFCFF`, Tonal Spot) устарели.
 
 `TypeScale(slot: M3Slot, role: AppType.Role)` — 15 слотов M3 → роли `AppType` → экраны.
 
-Нормативно: **шесть базовых размеров и восемь слотов** вместо пятнадцати слотов и одиннадцати размеров; дополнительно — только `S7TopBar` 22/28 для стандартной шапки (слот M3 `titleLarge`).
+Нормативно: **шесть базовых размеров и восемь слотов** вместо пятнадцати слотов и одиннадцати размеров; дополнительно — `S6-small` 10/12 для плотной меты плитки (`caption`) и `S7TopBar` 22/28 для стандартной шапки (слот M3 `titleLarge`).
 Слоты не переименовываются, роли `AppType` не переименовываются — экраны не правятся вообще.
 Слияние задано таблицей «слот → поглощает» (Приложение А); числовые значения живут только в
-`Type.kt` и в `AGENTS.md` §6 (размер задаётся в теме, не в BRD). Новые размеры и роли под
-конкретные экраны не вводятся: экран берёт существующую роль `AppType`.
+`Type.kt` и в `AGENTS.md` §6 (размер задаётся в теме, не в BRD). Новые размеры вводятся только
+вместе с ролью `AppType` в `Type.kt` и правкой этого раздела; экран берёт готовую роль.
+
+Поля ввода и выбора (включая дату, метки и подкатегорию) показывают значение и placeholder
+ролью `AppType.field` (S5 14/20 Regular); подпись над полем — `supporting` (S6 12/16).
+`bodyEmphasis` внутри поля не используется: иначе текст «гуляет» от поля к полю.
 
 ### 3.4 Геометрия (D3')
 
@@ -136,15 +140,17 @@ teal-входы (`#005C55`/`#005F29`/`#FCFCFF`, Tonal Spot) устарели.
 в BRD (`AGENTS.md` §12). Смысловые токены:
 
 - каркас — `screen_padding_horizontal`, `app_bar_height`, `screen_padding_bottom_fab`;
-- поверхности и элементы — `card_corner`, `radius_md`, `field_corner`, `button_corner`,
+- поверхности и элементы — `card_corner`, `radius_md`, `field_corner`,
   `button_height`, `field_height`;
 - список и прогресс — `progress_bar_height`, `list_avatar_size`;
 - плавающий тулбар и FAB — `floating_toolbar_height`, `floating_toolbar_corner`,
   `floating_corner`, `floating_fab_size`, `floating_toolbar_indicator_size`,
   `floating_toolbar_padding_horizontal`, `floating_toolbar_padding_vertical`;
 - поиск — `search_field_height` и `search_field_height_focused`;
-- бюджет — `budget_ring_size`, `budget_ring_stroke`, `budget_month_pill_height`,
-  `budget_limit_icon_size`, `budget_empty_icon_box`.
+- лента месяцев «Операций» и «Бюджета» — `month_strip_item_width`,
+  `month_strip_height`, `month_strip_indicator_height`, `horizontal_swipe_threshold`;
+- бюджет — `budget_ring_size`, `budget_ring_stroke`, `budget_limit_icon_size`,
+  `budget_empty_icon_box`.
 
 Типографика при смене геометрии не меняется: используются существующие роли `AppType` из §3.3.
 
@@ -182,19 +188,20 @@ teal-входы (`#005C55`/`#005F29`/`#FCFCFF`, Tonal Spot) устарели.
 | `AnalyticsScreen` | динамика по месяцам, структура, периоды | легенда и столбцы: доход — `success`, расход — `error`; итог дохода — `success`, расхода — `error`; подпись периода, чипсы и иконка календаря над графиком; заголовка «Динамика» нет | легенда читается в обеих темах; `chart_height` не меняется; столбец месяца кликабелен целиком |
 | `SettingsScreen` | тема, замок, синхронизация | `Switch` и `FilterChip` перестают быть фиолетовыми (следствие полного набора ролей); иконки — `secondary`, ошибки и квоты — `error` | строка настройки целиком кликабельна, `IconButton` 48dp |
 | `LoginScreen` | вход по email | кнопка — `primaryContainer`/`onPrimaryContainer`, фон — `surface` | поля 40dp, ошибка входа в `error` |
-| `AppLockScreen` | ввод кода, отпечаток | точки и цифры клавиатуры в `primary`; после верного кода/отпечатка четыре точки становятся `success` и плавно сходятся в одну, превращаясь в индикатор загрузки — без текста; ошибка в `error` | цифра клавиатуры — `amountEmphasis`, тач-цель ≥48dp |
+| `AppLockScreen` | ввод кода, отпечаток | точки и цифры клавиатуры в `primary`; после верного кода/отпечатка четыре точки появляются цветом ввода с пружинкой, перекрашиваются в `success`, сходятся в одну, точка сворачивается, и на её месте появляется индикатор загрузки — без текста; при неверном коде точки подсвечиваются `error` и плавно сбрасываются в пустой ввод | цифра клавиатуры — `amountEmphasis`, тач-цель ≥48dp |
 | `PinSetupScreen` | создание кода, шаги 1–2 | как `AppLockScreen` | прогресс точками, слайд-переход без изменений |
 
 **Edge-to-edge (обязательно на всех экранах).** `enableEdgeToEdge` с прозрачными скримами,
 `window.isNavigationBarContrastEnforced = false` (API 29+). Нижняя навигация — плавающий
 M3-тулбар `HorizontalFloatingToolbar` поверх контента: пара «таблетка + FAB» центрируется,
 полосы-подложки под ней нет, список скроллится под таблеткой (`tabContentPadding`,
-нижний запас `screen_padding_bottom_fab`). Высота пары общая, а скругления и размеры разные:
-тулбар — `floating_toolbar_corner`, FAB — `floating_corner` и `floating_fab_size`; вкладок
+нижний запас `screen_padding_bottom_fab`). Скругления и размеры разные:
+тулбар — `floating_toolbar_corner`, FAB — `floating_corner` и `floating_fab_size` (80 dp, иконка 28);
+вкладок
 шесть, иконки — Material Symbols Outlined без подписей, активная — круглый индикатор
 `floating_toolbar_indicator_size`. На свету контейнер — `surfaceContainerLowest`, таблетку
 отделяют тень и контур `outlineVariant`; в тёмной теме — контейнер `surfaceContainerHigh`
-и контур `outline`. `NavigationBar` не используется. Пара «тулбар + FAB» (388 dp в обычном формате) на экранах уже 388 dp переходит в компактный формат: FAB 56, padding тулбара 4; на ширине меньше 360 dp ряд прокручивается по горизонтали, тач-цели остаются 48 dp. Иконки вкладок — Material Symbols Outlined, остальные — Material Icons Filled/Outlined/AutoMirrored (исключение D11, audit §10).
+и контур `outline`. `NavigationBar` не используется. Пара «тулбар + FAB» (404 dp в обычном формате) на экранах уже 404 dp переходит в компактный формат: FAB 56, padding тулбара 4; на ширине меньше 360 dp ряд прокручивается по горизонтали, тач-цели остаются 48 dp. Иконки вкладок — Material Symbols Outlined, остальные — Material Icons Filled/Outlined/AutoMirrored (исключение D11, audit §10).
 Кнопки и текст не заезжают под жесты и под трёхкнопочную панель: контент вкладок получает
 `tabContentPadding`, дочерние экраны — `appContentPadding` с `screen_padding_bottom`.
 Снекбар вкладки стоит **над** плавающим тулбаром (запас `screen_padding_bottom_fab` через
@@ -288,8 +295,9 @@ M3-тулбар `HorizontalFloatingToolbar` поверх контента: па�
 9. **Given** полный прогон статики, **When** запущен `./gradlew checkRules`, **Then** 0 нарушений;
    дубли и мёртвый код — ревью по `AGENTS.md` §9.
 10. **Given** шкала после слияния слотов, **When** смотрим `AppTypography`, **Then** в ней
-    шесть базовых размеров и восемь базовых слотов плюс `S7TopBar` 22/28 для слота `titleLarge`;
-    `AppType` не содержит новых ролей под конкретные экраны.
+    шесть базовых размеров и восемь базовых слотов плюс `S6-small` 10/12 (`caption`) и
+    `S7TopBar` 22/28 для слота `titleLarge`; `AppType` не содержит новых ролей под конкретные
+    экраны.
 11. **Given** в системе включён крупный шрифт, **When** приложение запускается, **Then**
     `MainActivity` отдаёт Compose `fontScale = 1f`, а вёрстка использует шкалу `AppType` без обрезки
     и переноса сумм на вторую строку.
@@ -358,7 +366,7 @@ M3-тулбар `HorizontalFloatingToolbar` поверх контента: па�
 |---|---|---|---|
 | D1' | Чем показывать доход и расход | доход → `AppColors.success`; расход и ошибки → `error`; бренд-заливки → `primaryContainer`/`onPrimaryContainer`; тонкая графика → `primary`, на `inverseSurface` — `inversePrimary`; текстовые акценты на светлом → `primary` | CS-B правит привязки в компонентах и экранах; `success` — расширение вне 48 ролей, роли M3 не заменяются |
 | D2 | Роль `tertiary` | только циан-декор (hero-фон, бейдж); анимация успеха замка — `AppColors.success`; предупреждения о лимите — `error` / `errorContainer` | §3.2 и `AGENTS.md` §6 фиксируют назначение |
-| D3' | Стандарт геометрии | согласованный прототип «Пульс»: жёлоб, карточка, радиусы, кнопка, топбар, прогресс, тулбар/FAB — токены `dimens.xml` (§3.4); компактный формат пары на узких экранах; карточки в тёмной теме — `surfaceContainerLow` + контур; типографика — текущая шкала `AppType` (6 базовых + `S7TopBar`) | `dimens.xml` — единственный источник; макет не «подгоняется под код»; новые размеры текста не вводятся |
+| D3' | Стандарт геометрии | согласованный прототип «Пульс»: жёлоб, карточка, радиусы, кнопка, топбар, прогресс, тулбар/FAB — токены `dimens.xml` (§3.4); компактный формат пары на узких экранах; карточки в тёмной теме — `surfaceContainerLow` + контур; типографика — текущая шкала `AppType` (6 базовых + `S6-small` + `S7TopBar`) | `dimens.xml` — единственный источник; макет не «подгоняется под код»; размеры текста — только из шкалы |
 | D4 | Палитра | «Пульс»: Fidelity `#FF692D` для primary и нейтралей, кастомные secondary (`#FFD7C4`, chroma 16), tertiary (`#00A2C7`, chroma 24), error (`#CE2C31`, chroma 84), blend off; 48 ролей × 2 темы | CS-A; прежние teal-входы устарели; CS-B меняет только семантику, не 48 ролей |
 
 Ни одно решение не добавляет строк, слотов или зависимостей; единственный новый файл —
@@ -391,4 +399,5 @@ M3-тулбар `HorizontalFloatingToolbar` поверх контента: па�
 
 Итого 11 базовых кеглей → 6, слотов 15 → 8 (`labelLarge` и `labelMedium` делят размер S6, но
 различаются трекингом и весом — `sectionHeader` остаётся капсом с трекингом 0.2); плюс
-`S7TopBar` 22/28 для стандартной шапки M3.
+`S6-small` 10/12 (`caption` — мета плитки быстрого ввода) и `S7TopBar` 22/28 для стандартной
+шапки M3.

@@ -1,6 +1,6 @@
 # Jetpack Compose: structure, state, performance
 
-In ProCoins 2 the route gets its ViewModel from `appViewModel { }`, not `hiltViewModel()`.
+In GoPinkMoney the route gets its ViewModel from `appViewModel { }`, not `hiltViewModel()`.
 Sizes come from `dimens.xml` (`checkRules` rejects an inline `.dp` other than `0.dp`).
 The `16.dp` in the generic notes below is the idea of a token, not a literal to paste.
 

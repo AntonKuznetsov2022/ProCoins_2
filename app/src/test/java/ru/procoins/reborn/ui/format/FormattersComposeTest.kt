@@ -23,20 +23,17 @@ import java.time.format.DateTimeFormatter
 class FormattersComposeTest : ComposeTestBase() {
 
     @Test
-    fun `заголовки месяцев и дней строятся из ресурсов`() {
-        val full = strings(R.array.months_full)
+    fun `подписи месяцев и дней строятся из ресурсов`() {
         val short = strings(R.array.months_short)
         val genitive = strings(R.array.months_genitive)
         setContent {
             Column {
-                Text(monthTitle(MonthKey("2026-12")))
                 Text(monthShort(MonthKey("2026-12")))
                 Text(dayTitle("2026-12-05"))
                 Text(dayTitle("bad"))
             }
         }
 
-        compose.onNodeWithText(text(R.string.month_title, full[11], 2026)).assertIsDisplayed()
         compose.onNodeWithText(short[11]).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.day_title, 5, genitive[11])).assertIsDisplayed()
         compose.onNodeWithText("bad").assertIsDisplayed()

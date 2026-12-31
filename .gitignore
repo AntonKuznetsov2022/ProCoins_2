@@ -22,6 +22,15 @@ node_modules/
 __pycache__/
 *.pyc
 
+# Локальные каталоги ИИ-инструментов (Cursor, Claude) — в git не кладутся
+.cursor/
+.claude/
+
+# Дизайн-воркбенч (scratch DSH Design Studio) и скриншоты текущих экранов.
+# Канонический прототип живёт в dev/skills/procoins-html-mockup/prototype/ (§15).
+design/
+dev/design/
+
 # dev/skills: превью прототипа, панели процесса и скриншоты — часть репозитория
 # (перекрывает общее правило *.png выше)
 !dev/skills/**/*.png

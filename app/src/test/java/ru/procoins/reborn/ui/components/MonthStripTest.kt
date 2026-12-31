@@ -47,20 +47,27 @@ class MonthStripTest {
 
     @Test
     fun `свайп перелистывает месяц по направлению`() {
-        assertEquals(MonthSwipeDirection.Previous, monthSwipeDirection(80f, 48f))
-        assertEquals(MonthSwipeDirection.Next, monthSwipeDirection(-80f, 48f))
+        assertEquals(HorizontalSwipeDirection.Previous, horizontalSwipeDirection(80f, 48f))
+        assertEquals(HorizontalSwipeDirection.Next, horizontalSwipeDirection(-80f, 48f))
     }
 
     @Test
     fun `короткий сдвиг месяц не меняет`() {
-        assertNull(monthSwipeDirection(47f, 48f))
-        assertNull(monthSwipeDirection(-47f, 48f))
-        assertNull(monthSwipeDirection(0f, 48f))
+        assertNull(horizontalSwipeDirection(47f, 48f))
+        assertNull(horizontalSwipeDirection(-47f, 48f))
+        assertNull(horizontalSwipeDirection(0f, 48f))
+    }
+
+    @Test
+    fun `направление перелистывания месяца по порядку`() {
+        assertTrue(monthSlideForward(MonthKey("2026-12"), MonthKey("2027-01")))
+        assertFalse(monthSlideForward(MonthKey("2027-01"), MonthKey("2026-12")))
+        assertFalse(monthSlideForward(MonthKey("2026-12"), MonthKey("2026-12")))
     }
 
     @Test
     fun `порог включительно перелистывает`() {
-        assertEquals(MonthSwipeDirection.Previous, monthSwipeDirection(48f, 48f))
-        assertEquals(MonthSwipeDirection.Next, monthSwipeDirection(-48f, 48f))
+        assertEquals(HorizontalSwipeDirection.Previous, horizontalSwipeDirection(48f, 48f))
+        assertEquals(HorizontalSwipeDirection.Next, horizontalSwipeDirection(-48f, 48f))
     }
 }

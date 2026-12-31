@@ -16,11 +16,11 @@ import ru.procoins.reborn.R
  *
  * S1 displayLarge 40 · S2 displaySmall 24 · S3 headlineMedium 20 · S4 titleLarge 16 ·
  * S5 bodyLarge 14 · S6 bodySmall / labelLarge / labelMedium 12 (вес и трекинг различают
- * labelLarge и labelMedium).
+ * labelLarge и labelMedium) · S6-small caption 10 (плотная мета плитки быстрого ввода).
  *
  * Плюс [S7TopBar] — 22/28 Regular: стандартный titleLarge для шапки 56 dp (M3 small top
- * app bar). Единственный размер вне BRD-05; слот `Typography.titleLarge` отдан ему, а
- * прежние роли на S4 (суммы-акценты, диалоги) ссылаются на S4 напрямую.
+ * app bar). Слот `Typography.titleLarge` отдан ему, а прежние роли на S4 (суммы-акценты,
+ * диалоги) ссылаются на S4 напрямую.
  *
  * Гарнитура — статический Roboto (`AppFontFamily`). `tnum` выравнивает суммы в колонках.
  */
@@ -103,6 +103,15 @@ private val S6LabelMedium = TextStyle(
     fontSize = 12.sp,
     lineHeight = 16.sp,
     letterSpacing = OVERLINE_TRACKING.sp,
+)
+
+/** Самая мелкая подпись: мета бюджета плитки быстрого ввода должна влезать в одну строку. */
+private val S6Small = TextStyle(
+    fontFamily = AppFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 10.sp,
+    lineHeight = 12.sp,
+    fontFeatureSettings = TNUM,
 )
 
 /** Стандартный заголовок шапки M3 (56 dp): titleLarge 22/28 Regular. Вне шкалы BRD-05. */
@@ -188,6 +197,9 @@ object AppType {
 
     /** Вторая строка под заголовком — S6 bodySmall 12/16. */
     val supporting: TextStyle = AppTypography.bodySmall
+
+    /** Плотная мета плитки (сумма бюджета и процент) — S6-small 10/12, одна строка. */
+    val caption: TextStyle = S6Small
 
     /** Подписи, оверлайны, бейджи — S6 labelMedium 12/16 Medium + 0.2. */
     val meta: TextStyle = AppTypography.labelMedium

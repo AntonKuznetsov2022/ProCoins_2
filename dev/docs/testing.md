@@ -11,7 +11,7 @@ change-set'ом, что и правило в `AGENTS.md`.
 | `domain` | use case, модели, мапперы, протокол, парсеры | JUnit4, фейки, `StandardTestDispatcher` |
 | Логика UI | ViewModel (`handleEvent`, состояния, эффекты), read-модели, форматтеры, layout-хелперы | JUnit4 без Android UI |
 | Compose | экраны и компоненты: ветви `UiState`, основные действия и ввод, тексты из `strings.xml`, `contentDescription` | Compose UI Test на JVM через Robolectric: `createComposeRule()` (v2, `ComposeTestBase`), прямые state+лямбды `*Content` или фейковый `LocalContainer`, `@Config(sdk = [35])` |
-| `data` | DAO/Room и миграции, репозитории, синхронизация, CSV | in-memory Room + Robolectric 4.18.1, фейковый HTTP (`ProCoinsRemote`), DataStore на временном файле, `WorkManagerTestInitHelper` |
+| `data` | DAO/Room и миграции, репозитории, синхронизация, CSV | in-memory Room + Robolectric 4.18.1, фейковый HTTP (`ProCoinsRemote`), DataStore на временном файле |
 
 Тесты — только JVM в `app/src/test`. `androidTest` не заводится.
 
@@ -31,7 +31,7 @@ Robolectric 4.18.1, Compose UI Test из BOM 2026.09.00, `androidx.test:core 1.7
 `ui-test-manifest` в `debugImplementation`, `isIncludeAndroidResources = true`. SDK 35
 (`@Config(sdk = [35])`), JDK 17.
 
-Общая обвязка — `ui/ComposeTestBase.kt` (тема, экран телефона, строки из `strings.xml`) и
+Общая обвязка — `ui/ComposeTestSupport.kt` (тема, экран телефона, строки из `strings.xml`) и
 `ui/UiTestFixtures.kt` (фейковые контейнер, репозитории и строки). Экраны тестируются через
 `*Content(state, onEvent)`. `AppRoot` — через `CompositionLocalProvider(LocalContainer provides fake)`
 (`AppContainer` открыт для переопределения). Новые UI-задачи без Compose-тестов не считаются
@@ -62,7 +62,10 @@ Robolectric загружает классы своим загрузчиком б
 сгенерированные Compose-лямбды и непокрытые UI-пакеты. Порядок слоёв `domain` → `ui` → `data`.
 Из UI-метрики исключены пакет `ui/theme` и сгенерированные Compose-лямбды
 (`ComposableSingletons*`, методы с `lambda` в имени). `domain`/`data` считаются по
-line-счётчикам пакетов из `report.xml`. Падение ниже любого порога — ошибка сборки.
+line-счётчикам пакетов из `report.xml`. Падение ниже любого порога — ошибка сборки. Факт выше
+порога больше чем на 1 п.п. — тоже ошибка: `:app:checkCoverage` требует поднять порог в
+`AGENTS.md` §10 и показывает оба числа (главный — §10, копия — в `dev/checks/app-checks.gradle.kts`).
+Границы и формат сообщения проверяет `:app:checkCoverageSelfTest` (входит в `:app:checkCoverage`).
 При росте покрытия порог поднимается вместе с тестами тем же change-set'ом. Всегда обязательны
 зелёный `:app:testDebugUnitTest` с 0 skipped и отсутствие регрессии покрытия по изменённым слоям.
 

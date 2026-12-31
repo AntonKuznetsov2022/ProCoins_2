@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-**Фича.** Собственный сервер для ProCoins 2 на готовом PocketBase. Сервер хранит данные
+**Фича.** Собственный сервер для GoPinkMoney на готовом PocketBase. Сервер хранит данные
 пользователей и синхронизирует устройства, проверяет чеки (токен провайдера уходит из APK,
 BRD-06 §9) и отдаёт курсы валют ЦБ РФ. Он работает на слабом VPS и обслуживается без
 отдельной ops-команды.
@@ -31,8 +31,8 @@ BRD-06 §9) и отдаёт курсы валют ЦБ РФ. Он работае
 | 3 | перенос из выгрузки, справочник банков (BRD-08), удаление аккаунта | перенос одного аккаунта воспроизводим скриптом |
 
 **Out of scope.** Legacy-протокол и оригинальное приложение; push-уведомления, SMS-парсинг,
-OAuth; веб-клиент; совместный доступ нескольких пользователей к одним данным; публичная
-саморегистрация.
+OAuth; веб-клиент; совместный доступ нескольких пользователей к одним данным; подтверждение
+email и сброс пароля по почте (SMTP не настроен); оплата и смена тарифа подписки.
 
 ## 2. User Stories
 
@@ -41,6 +41,10 @@ OAuth; веб-клиент; совместный доступ нескольки
 2. Как пользователь, я хочу проверять чеки через сервер, чтобы токен провайдера не лежал в APK.
 3. Как пользователь, я хочу видеть актуальные курсы валют.
 4. Как владелец сервера, я хочу обновлять сервер заменой одного файла и иметь бэкап вне VPS.
+5. Как новый пользователь, я хочу зарегистрироваться по email и сразу войти.
+6. Как пользователь, я хочу, чтобы приложение помнило сессию и продлевало её без повторного
+   ввода пароля.
+7. Как пользователь, я хочу, чтобы уровень подписки по умолчанию был бесплатным (`free`).
 
 ## 3. Domain Model
 
@@ -58,17 +62,21 @@ OAuth; веб-клиент; совместный доступ нескольки
 | Коллекция | Поля (кроме `id`, `owner`, `client_id`, `created`, `updated`) |
 |---|---|
 | `tb_transaction` | `TYPE`, `CATEGORY`, `FROMCATEGORY`, `SUBCATEGORY`, `VALUE`, `VALUE_CURRENCY`, `CURRENCY`, `DESCRIPTION`, `STATUS`, `PERIOD`, `ITERATION`, `IMAGE_URI`, `DATA`, `TIME`, `DATA2`, `CHILD`, `ID_SPLIT` |
-| `tb_category` | `TYPE`, `ICON`, `VALUE`, `CURRENCY`, `STATUS`, `NAME`, `COLOR`, `COLOR_FALSE`, `PHONE`, `POSITION`, `SHOW_IN_REPORT`, `SUBTYPE`, `VALUE_LIMIT`, `MULTICURRENCY` |
+| `tb_category` | `TYPE`, `ICON` (relation → `tb_icon`), `VALUE`, `CURRENCY`, `STATUS`, `NAME`, `PHONE`, `POSITION`, `SHOW_IN_REPORT`, `SUBTYPE`, `VALUE_LIMIT`, `MULTICURRENCY` — цвета из таблиц удалены |
+| `tb_account` | `NAME`, `KIND`, `CURRENCY`, `OPENING_BALANCE_MINOR`, `POSITION`, `ARCHIVED`, `INCLUDE_IN_BALANCE`, `SHOW_IN_REPORT`, `ICON` (relation → `tb_icon`), `version`, `deleted_at` |
+| `tb_icon` | `CODE`, `ICON_NAME`, `STYLE`, `LABEL_RU`, `SCOPES`, `LOGO`, `POSITION`, `ACTIVE` — глобальный справочник: чтение с токеном пользователя, запись только из миграций и суперпользователем |
 | `tb_subcategory` | `NAME`, `STATUS`, `CATEGORY_ID`, `POSITION` |
 | `tb_budget` | `ID_CATEGORY`, `VALUE`, `DATE`, `STATUS` |
 | `tb_tags` | `NAME`, `STATUS` |
 | `tb_tags_link` | `ID_OPERATION`, `ID_TAG`, `STATUS` |
 | `tb_exchangerate` | `NAME` (код валюты, unique), `VALUE` (рублей за единицу) — без `owner`, общая |
-| `receipt_checks` | `owner`, `qr_hash`, `day`, `outcome`, `receipt_json`, `expires_at` — служебная, закрыта |
+| `tb_receipt_check` | `owner`, `qr_hash`, `day`, `timezone`, `outcome`, `receipt_json`, `expires_at`, `attempts`, `created`, `updated` — служебная, закрыта |
 | `users` | встроенная auth-коллекция + поле `settings` (JSON) для 19 ключей настроек BRD-08 §3.5 |
+| `users_subscriptions` | `user` (relation → `users`, один на пользователя), `tier` (`free`/`pro`/`family`), `status` (`active`/`past_due`/`canceled`/`expired`), `paid_until` (date, необязательно) — пишет только сервер |
 
 Ссылки между таблицами (`CATEGORY`, `ID_TAG` и т. п.) остаются текстовыми `client_id`,
-не relation: так маппер не меняется, а порядок отправки строк не важен.
+не relation: так маппер не меняется, а порядок отправки строк не важен. Исключение — `ICON`
+в `tb_account` и `tb_category`: это relation на `tb_icon`; клиент хранит id иконки.
 
 Индексы на каждой коллекции данных: `UNIQUE (owner, client_id)` и `(owner, updated)` для
 pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link (owner, ID_OPERATION)`.
@@ -85,9 +93,16 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 | update | `@request.auth.id != "" && owner = @request.auth.id && (@request.body.owner:isset = false \|\| @request.body.owner = @request.auth.id)` |
 | delete | `null` — физическое удаление запрещено, удаляем мягко через `STATUS = 0` |
 
+`tb_account`: list/view/update — только владелец (как у остальных личных `tb_*`);
+`ICON` должен быть записью `tb_icon` со `SCOPES`, содержащим `account`.
+`tb_icon`: list/view — `@request.auth.id != ""` (нужен токен авторизованного пользователя),
+create/update/delete — только superuser и миграции; для категории сервер отклоняет иконку без
+`income`/`expense` в `SCOPES` и банковские логотипы.
 `tb_exchangerate`: list/view — `""` (публично), запись — только superuser и cron-хук.
-`receipt_checks`: все правила `null`, доступ только из хука. `users`: create — `null`
-(аккаунты создаёт владелец сервера), list/view/update — `id = @request.auth.id`.
+`tb_receipt_check`: все правила `null`, доступ только из хука. `users`: create — `""`
+(публичная регистрация), list/view/update/delete — `id = @request.auth.id`.
+`users_subscriptions`: list/view — `user = @request.auth.id`, create/update/delete — `null`
+(клиент только читает свою запись).
 
 ### 3.3 Синхронизация
 
@@ -102,7 +117,17 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
   пачкой `POST /api/batch` в транзакции. Повторный create той же строки ловится уникальным
   индексом `(owner, client_id)`: клиент находит запись по `client_id` и делает `PATCH`.
 - **Удаление** — `PATCH STATUS = 0`, чтобы удаление доехало до других устройств.
-- **Конфликты** — «последняя запись побеждает». Для семейного масштаба этого хватает.
+- **Счета (`tb_account`)** — правка идёт оптимистичным `PATCH` с полем `version`:
+  клиент отправляет `version = текущая + 1`; при несовпадении сервер отвечает `409`
+  `Version_conflict`, клиент перечитывает запись. Список — `sort=POSITION`, `perPage=500`.
+- **Иконки (`tb_icon`)** — `GET /api/collections/tb_icon/records?filter=ACTIVE=true&sort=POSITION&perPage=200`
+  с токеном пользователя. Для счёта берутся записи со `SCOPES`, содержащим `account`; для
+  категории — только `income`/`expense`. Файлы `LOGO` защищены: файловый токен
+  `POST /api/files/token` живёт около трёх минут, файл —
+  `GET /api/files/tb_icon/<id>/<LOGO>?token=<файловый токен>`; если `LOGO` пуст, клиент рисует
+  Material-иконку `Icons.Outlined.<ICON_NAME>`.
+- **Конфликты** — для остальных таблиц «последняя запись побеждает». Для семейного масштаба
+  этого хватает.
 - **Настройки** — `PATCH /api/collections/users/records/<id>` с полем `settings`. Клиент
   мержит объект сам: читает, дополняет, отправляет целиком, незнакомые ключи не выбрасывает.
 
@@ -110,9 +135,12 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 
 | Метод и путь | Доступ | Ответ |
 |---|---|---|
-| `POST /v2/receipts/check` `{qr_raw}` | авторизованный пользователь | `200` нормализованный чек + `quota`; `404 not_found`; `429 quota_exceeded` со `scope` и `resets_at`; `401` |
+| `POST /v2/receipts/check` `{qr_raw}` | авторизованный пользователь | `200` нормализованный чек; `404 not_found`; `429 quota_exceeded` со `scope` и `resets_at`; `401` |
+| `GET /v2/receipts/quota` | авторизованный пользователь | `200` `{"quota":{"limit":15,"used":3,"resets_at":"..."}}`; `401 {"error":"unauthorized"}`; `503 {"error":"provider_not_configured"}` |
 | `GET /api/collections/tb_exchangerate/records?perPage=200` | публично | стандартный список PocketBase, `NAME` + `VALUE` |
 | `GET /api/health` | публично | встроенный healthcheck PocketBase |
+
+`GET /v2/receipts/quota` проверяет только сессию коллекции `users` и серверную конфигурацию провайдера: при неверной конфигурации — `503 provider_not_configured`. Провайдер чеков не вызывается, строки `tb_receipt_check` не создаются, `used` не меняется.
 
 Формат ответа прокси чеков и маппинг ошибок — BRD-06 §9.2 без изменений:
 
@@ -124,7 +152,7 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 
 Логика прокси:
 
-1. `qr_hash = sha256(qr_raw)`. Если в `receipt_checks` есть строка пользователя с этим хэшем
+1. `qr_hash = sha256(qr_raw)`. Если в `tb_receipt_check` есть строка пользователя с этим хэшем
    и `expires_at` в будущем — ответ из кэша, квота не тратится.
 2. В одной транзакции БД: посчитать строки пользователя за сутки МСК и все строки за сутки,
    сравнить с `RECEIPT_USER_DAILY_LIMIT` и `RECEIPT_SERVER_DAILY_LIMIT` (по умолчанию оба
@@ -144,12 +172,15 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 | UC | Актор | Что делает | Результат |
 |---|---|---|---|
 | UC-1 | Клиент | `POST /api/collections/users/auth-with-password` | токен + запись пользователя |
-| UC-2 | Клиент | `POST /api/collections/users/auth-refresh` перед истечением токена | новый токен; на `401` — экран входа |
+| UC-2 | Клиент | `POST /api/collections/users/auth-refresh`, когда до конца токена меньше половины срока | новый токен; на `401` — экран входа |
 | UC-3 | Клиент | pull и push по таблицам (§3.3) | видит только свои строки, пишет только от своего имени |
 | UC-4 | Клиент | `/v2/receipts/check` | чек, `404` или `429` |
 | UC-5 | Сервер (cron) | курсы ЦБ в `tb_exchangerate` дважды в сутки | при сбое ЦБ остаются прежние значения |
 | UC-6 | Владелец | создаёт аккаунт в админке | пользователь может войти |
 | UC-7 | Владелец | бэкап и восстановление | ежесуточный zip в S3, восстановление из админки |
+| UC-8 | Клиент | `POST /api/collections/users/records` с email, паролем и подтверждением | аккаунт (`verified = false`), затем автоматический вход |
+| UC-9 | Клиент | `GET /api/collections/users_subscriptions/records?perPage=1` | запись подписки; пустой `items` — `free` |
+| UC-10 | Клиент | `GET /v2/receipts/quota` | лимит, использовано и `resets_at` без вызова провайдера |
 
 ## 5. Настройка сервера: пошаговая инструкция
 
@@ -314,7 +345,7 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 
      app.save(new Collection({
        type: "base",
-       name: "receipt_checks",
+       name: "tb_receipt_check",
        listRule: null,
        viewRule: null,
        createRule: null,
@@ -331,21 +362,21 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
          ...autodates,
        ],
        indexes: [
-         "CREATE INDEX idx_receipt_checks_cache ON receipt_checks (owner, qr_hash, expires_at)",
-         "CREATE INDEX idx_receipt_checks_user_day ON receipt_checks (owner, day)",
-         "CREATE INDEX idx_receipt_checks_day ON receipt_checks (day)",
+         "CREATE INDEX idx_tb_receipt_check_cache ON tb_receipt_check (owner, qr_hash, expires_at)",
+         "CREATE INDEX idx_tb_receipt_check_user_day ON tb_receipt_check (owner, day)",
+         "CREATE INDEX idx_tb_receipt_check_day ON tb_receipt_check (day)",
        ],
      }))
 
      users.fields.add(new JSONField({ name: "settings" }))
-     users.createRule = null
+     users.createRule = ""
      users.listRule = "id = @request.auth.id"
      users.viewRule = "id = @request.auth.id"
      users.updateRule = "id = @request.auth.id"
      users.deleteRule = null
      app.save(users)
    }, (app) => {
-     for (const name of [...Object.keys(TABLES), "tb_exchangerate", "receipt_checks"]) {
+     for (const name of [...Object.keys(TABLES), "tb_exchangerate", "tb_receipt_check"]) {
        app.delete(app.findCollectionByNameOrId(name))
      }
      const users = app.findCollectionByNameOrId("users")
@@ -504,8 +535,9 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 3. **Settings → Application:**
    - Application name — `ProCoins`, Application URL — `https://api.example.ru`;
    - **Rate limiting — включить.** Оставить правила по умолчанию и добавить
-     `*:auth` — 5 запросов за 60 с, `/v2/receipts/check` — 10 за 60 с. Это защита
-     от подбора пароля по IP;
+     `*:auth` — 5 запросов за 60 с, `/v2/receipts/check` — 10 за 60 с,
+     `/v2/receipts/quota` — 60 за 60 с. Это защита от подбора пароля и нагрузки на API
+     квоты по IP;
    - **Batch API — включить**, если приложение будет делать push пачкой (§3.3); max requests — 200.
 
 4. **Collections → users → ⚙ (Edit collection) → Options:**
@@ -513,8 +545,8 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
    - OAuth2 и OTP — выключены;
    - Password min length — 8 (Fields → password → min);
    - Auth token duration — 1209600 (14 дней), приложение продлевает токен через `auth-refresh`;
-   - на вкладке API Rules убедись, что Create rule пустой и заблокирован (замок): так
-     после миграции регистрация закрыта.
+   - на вкладке API Rules: Create rule — пустой и не заблокирован (регистрация открыта);
+     list/view/update/delete — `id = @request.auth.id`.
 
 5. **Проверить правила остальных коллекций.** Открой любую `tb_*` → API Rules: должны
    стоять правила из §3.2. Если там замки (superuser only), миграция не применилась —
@@ -529,8 +561,8 @@ pull. Дополнительно `tb_transaction (owner, DATA)` и `tb_tags_link
 7. **Settings → Mail settings** — по желанию. SMTP нужен только для сброса пароля по почте.
    Без него пароль меняет владелец сервера в админке.
 
-8. **Создать аккаунты пользователей:** Collections → users → New record → email, пароль,
-   Verified = on. Публичной регистрации нет.
+8. **Аккаунты пользователей:** новый пользователь регистрируется сам; `Verified = false`
+   вход не блокирует (SMTP не настроен).
 
 ### Шаг 5. Проверка изоляции (AC-1…AC-3)
 
@@ -580,24 +612,54 @@ curl -s https://api.example.ru/api/collections/tb_category/records
 
 ## 6. Изменения в приложении (Phase 2)
 
-1. Адрес сервера — из `local.properties` через `BuildConfig`.
-2. Вход: `auth-with-password`, токен хранится на устройстве, продлевается `auth-refresh`.
-   На `401` приложение уходит на экран входа (`SessionExpired`). Экран входа визуально
-   не меняется.
-3. Новый слой синхронизации вместо `Protocol.kt` (§3.3). Маппер переводит `ID ↔ client_id`
-   и `DATA_UP ↔ updated`, `owner` подставляет из сессии. Курсор `(updated, id)` хранится
-   отдельно по каждой таблице.
-4. `ProverkaChekaReceiptSource` заменяется на `ProxyReceiptSource`, токен провайдера
-   убирается из APK (BRD-06 §9.3). Остаток квоты в настройках берётся из `quota` ответа.
-5. Курсы: `GET /api/collections/tb_exchangerate/records?perPage=200` вместо `currency.json`.
-6. Новых экранов нет; строки — `strings.xml`, размеры — `dimens.xml` (AGENTS.md §5–6).
+1. Адрес сервера — из `local.properties` через `BuildConfig.GOPINKMONEY_URL` (ключ
+   `gopinkmoney.url`); в коде адрес не хардкодится, `local.properties` не коммитится.
+2. Вход и регистрация — стандартный PocketBase (`users`): `POST /api/collections/users/records`
+   с email, паролем (минимум 8 символов), подтверждением и необязательным именем, затем
+   `auth-with-password`. Токен — JWT на 14 суток, срок берётся из `exp`. Продление —
+   `auth-refresh`, когда до конца меньше половины срока (7 суток): проверка идёт при
+   запуске и возврате в foreground, `refresh` single-flight. Истёкший токен очищает сессию
+   без запроса; на `401` — `SessionExpired`, сессия очищается, показывается экран входа.
+   В DataStore `gopinkmoney_session` хранятся только `user_id`, `email`, `token`;
+   `ssid`/`sspc` и легаси-вход удалены, старые сессии не переносятся. Выход забывает токен,
+   локальные данные и PIN.
+3. Экран входа — общая форма с инвестициями, по центру; кнопка Google, подзаголовки и
+   поясняющие тексты убраны. Добавлен дочерний экран регистрации (`AppRoutes.REGISTER`) с
+   ошибками под полями во время ввода. Видимые строки — `strings.xml`, размеры — `dimens.xml`.
+   После успешного входа или регистрации сразу открывается создание кода с кнопкой
+   «Пропустить» сверху справа; отказ возвращает в приложение и не меняет прежний код.
+   Отпечаток по-прежнему предлагается после ввода кода.
+4. Подписка: после входа/регистрации клиент читает
+   `GET /api/collections/users_subscriptions/records?perPage=1` с токеном; пустой `items` — `free`,
+   сетевая ошибка оставляет уровень неизвестным и не валит вход. Клиент не пишет в
+   `users_subscriptions`; в UI уровень пока не показывается.
+5. Легаси-синхронизация таблиц кошелька на PocketBase не переносится: операции, бюджеты и
+   метки остаются в Room, `ProCoinsApi` / `Protocol` / `SyncRepositoryImpl` сохранены до
+   отдельной задачи Phase 2. Счета, статьи и инвестиции синхронизирует единый `SyncAllUseCase`,
+   он запускается только по кнопке в настройках и при входе в приложение (первый запуск и
+   каждый возврат из фона). Фоновой автосинхронизации нет: WorkManager и его настройка удалены.
+6. Новый слой синхронизации вместо `Protocol.kt` (§3.3) — следующая задача Phase 2:
+   маппер переводит `ID ↔ client_id` и `DATA_UP ↔ updated`, `owner` подставляет из сессии,
+   курсор `(updated, id)` хранится отдельно по каждой таблице. Счета, статьи и справочник иконок
+   уже переведены: `AccountSyncRepositoryImpl` тянет `tb_icon`/`tb_account`, создаёт новые счета
+   POST с `client_id`, отправляет PATCH изменённых с `version + 1` и один раз переносит старые
+   локальные счета из `categories` в `tb_account` с перепривязкой ссылок в операциях.
+   `CategorySyncRepositoryImpl` создаёт статьи локально и отправляет их в `tb_category` при
+   синхронизации. `InvestmentRepository` сохраняет операции локально, а при синхронизации
+   отправляет грязные и забирает изменения по курсору.
+7. `ProverkaChekaReceiptSource` заменяется на `ProxyReceiptSource`, токен провайдера
+   убирается из APK (BRD-06 §9.3). Остаток квоты в настройках берётся из ответа
+   `GET /v2/receipts/quota`.
+8. Курсы: `GET /api/collections/tb_exchangerate/records?perPage=200` вместо `currency.json`
+   (уже используется инвестициями).
 
 ## 7. NFR
 
 - **Производительность:** PocketBase в покое занимает < 50 МБ RAM; pull 10 000 операций
   постранично по 500 — p95 < 300 мс на страницу при 1 vCPU.
 - **Безопасность:** HTTPS через встроенный Let's Encrypt; пароли — bcrypt PocketBase,
-  минимум 8 символов; регистрация закрыта; изоляция — правила коллекций (§3.2); rate limit
+  минимум 8 символов; регистрация открыта через пустое `createRule`, подтверждение email
+  пока не требуется (SMTP не настроен); изоляция — правила коллекций (§3.2); rate limit
   на вход по IP; ключи S3/SMTP зашифрованы `PB_ENCRYPTION_KEY`; env-файл с правами 600.
 - **Приватность:** в логи хуков не пишутся пароли, email, токены, QR-строки, суммы.
 - **Надёжность:** cron курсов не стирает прежние значения при ошибке ЦБ; бэкап вне VPS,
@@ -611,7 +673,7 @@ curl -s https://api.example.ru/api/collections/tb_category/records
 1. **Given** пользователи A и B, **When** B запрашивает список `tb_category`, **Then** строк A
    в ответе нет.
 2. **Given** токен A, **When** create с `owner = B`, **Then** `400`, запись не создана.
-3. **Given** запрос без токена, **When** список любой `tb_*` или `receipt_checks`, **Then**
+3. **Given** запрос без токена, **When** список любой `tb_*` или `tb_receipt_check`, **Then**
    данных нет.
 4. **Given** 1200 строк `tb_transaction` с одинаковым `updated`, **When** pull страницами
    по 500 с курсором `(updated, id)`, **Then** получено ровно 1200 строк без повторов.
@@ -627,20 +689,34 @@ curl -s https://api.example.ru/api/collections/tb_category/records
 10. **Given** ЦБ недоступен, **When** сработал cron, **Then** `tb_exchangerate` не изменилась.
 11. **Given** ежесуточный бэкап, **When** восстановление на чистом PocketBase, **Then**
     число строк совпадает.
-12. **Given** анонимный `POST /api/collections/users/records`, **When** выполнен, **Then**
-    отказ: регистрация закрыта.
+12. **Given** анонимный `POST /api/collections/users/records` с валидным email и паролем
+    не короче 8 символов, **When** выполнен, **Then** `200`, запись создана с `verified = false`
+    и вход `auth-with-password` проходит.
+13. **Given** новый пользователь, **When** приложение читает его `users_subscriptions`, **Then**
+    `items` пуст, а уровень считается `free`.
+14. **Given** действующий токен и остаток меньше 7 суток, **When** приложение выходит
+    в foreground, **Then** вызывается `auth-refresh` и сохраняется новый токен.
+15. **Given** валидная сессия `users`, **When** запрошен `GET /v2/receipts/quota`, **Then**
+    `200` с `limit`, `used` и `resets_at`; **Given** нет или истёк токен, **Then** `401
+    unauthorized`; **Given** неверная конфигурация, **Then** `503 provider_not_configured`;
+    провайдер не вызывается, строки `tb_receipt_check` не создаются, `used` не меняется.
 
 ## 9. Test Matrix
 
 | # | Тест | Что проверяет | AC |
 |---|---|---|---|
-| S1 | ручной скрипт `curl` (§5, шаг 5) | изоляция, закрытая регистрация | 1–3, 12 |
+| S1 | ручной скрипт `curl` (§5, шаг 5) | изоляция, открытая регистрация | 1–3, 12 |
 | S2 | `SyncCursorTest` (приложение) | курсор `(updated, id)`, страницы, мягкое удаление | 4, 5 |
 | S3 | `PocketBaseMappersTest` (приложение) | `ID ↔ client_id`, `DATA_UP ↔ updated`, round-trip полей | — |
 | S4 | `ProxyReceiptSourceTest` (приложение) | ответы 200 / 404 / 429 / 401 | 6–9 |
 | S5 | ручная проверка хука чеков на сервере | кэш, квоты, гонка | 6–9 |
 | S6 | ручной запуск cron курсов с выключенной сетью | прежние значения сохраняются | 10 |
 | S7 | ежемесячное пробное восстановление | бэкап рабочий | 11 |
+| S8 | `AuthRepositoryTest` (приложение) | вход, регистрация, refresh single-flight, 401, подписка, выход, сигнал UI о новом входе | 12–14 |
+| S9 | `SessionTest` (приложение) | срок токена из `exp`, порог 7 суток, правила регистрации | 13, 14 |
+| S10 | `GopinkMoneyApiTest`, `PocketBaseJsonTest` (приложение) | register/users_subscriptions, коды ошибок PocketBase | 12, 13 |
+| S11 | `RegisterViewModelTest`, `RegisterScreenTest` (приложение) | валидация под полями, поля экрана и переход | — |
+| S12 | `ProxyReceiptQuotaSourceTest` (приложение) и ручная проверка хука | `GET /v2/receipts/quota`: 200, 401, 503, разбор `quota`; провайдер и `tb_receipt_check` не задействованы | 15 |
 
 ## 10. Допущения и риски
 
@@ -648,7 +724,7 @@ curl -s https://api.example.ru/api/collections/tb_category/records
 |---|---|---|
 | 1 | PocketBase до 1.0 ломает совместимость между версиями | версия фиксируется, обновление — отдельной задачей с changelog и бэкапом |
 | 2 | Токен PocketBase нельзя отозвать точечно, выход с одного устройства не гасит токен | «выйти везде» — смена пароля в админке; срок токена 14 дней |
-| 3 | Защита от подбора только по IP, без растущей паузы по `(email, IP)` | закрытая регистрация и rate limit; при необходимости — хук позже |
+| 3 | Защита от подбора только по IP, без растущей паузы по `(email, IP)` | открытая регистрация закрыта rate limit и минимальной длиной пароля; при необходимости — подтверждение email или хук позже |
 | 4 | «Последняя запись побеждает»: долго офлайн-устройство может затереть свежую правку | семейный масштаб; проверку версии можно добавить хуком `onRecordUpdateRequest` |
 | 5 | Лимит провайдера чеков — один на всех | общая квота сервера с понятным `429`; при росте — платный тариф |
 | 6 | Перенос данных отложен | выгрузка-страховка (шаг 0.6), скрипт переноса — Phase 3 |

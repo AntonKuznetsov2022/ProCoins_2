@@ -1,11 +1,17 @@
 package ru.procoins.reborn.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -15,9 +21,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.text.style.TextOverflow
 import ru.procoins.reborn.R
 import ru.procoins.reborn.ui.theme.AppType
 
@@ -113,4 +122,59 @@ fun AppDismissChip(
         },
         modifier = modifier,
     )
+}
+
+/**
+ * Метка-чип (список операций, шторка, выбранные метки в форме): высота 32, скругление
+ * chip_corner, surfaceContainerLow/onSurfaceVariant. Если передан [onRemove], справа
+ * появляется крестик быстрого удаления; цвет чипа при этом не меняется.
+ */
+@Composable
+fun AppTagChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    onRemove: (() -> Unit)? = null,
+    removeLabel: String = "",
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .height(dimensionResource(R.dimen.chip_height))
+            .clip(RoundedCornerShape(dimensionResource(R.dimen.chip_corner)))
+            .background(colors.surfaceContainerLow)
+            .padding(
+                start = dimensionResource(R.dimen.space_lg),
+                end = if (onRemove != null) {
+                    dimensionResource(R.dimen.space_xs)
+                } else {
+                    dimensionResource(R.dimen.space_lg)
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_xs)),
+    ) {
+        Text(
+            text = text,
+            style = AppType.bodyEmphasis,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        onRemove?.let { remove ->
+            Box(
+                modifier = Modifier
+                    .size(dimensionResource(R.dimen.chip_remove_size))
+                    .clip(CircleShape)
+                    .clickable(onClick = remove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = removeLabel,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(dimensionResource(R.dimen.icon_size_small)),
+                )
+            }
+        }
+    }
 }

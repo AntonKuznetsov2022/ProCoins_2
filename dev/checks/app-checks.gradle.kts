@@ -5,23 +5,100 @@ import java.util.Locale
  *
  * Считаются по отчёту JaCoCo (report.xml): domain и data — уникальные строки пакетов; ui —
  * строки классов после исключения пакета `ui/theme` (константы темы) и сгенерированных
- * Compose-лямбд (методы с `lambda` в имени, классы `ComposableSingletons`). Пороги зафиксированы
- * по baseline этого дерева: снижение ниже порога — ошибка сборки.
+ * Compose-лямбд (методы с `lambda` в имени, классы `ComposableSingletons`). Ниже порога —
+ * ошибка сборки; выше порога больше чем на 1 п.п. — тоже ошибка (храповик): порог обязан
+ * подниматься тем же change-set'ом (§14). Главный источник порога — AGENTS.md §10; копия
+ * здесь должна с ним совпадать, равенство сверяет checkRulesDoc.
  */
 val coverageThresholds = linkedMapOf(
-    "domain" to 92.4,
-    // Compose-стенд поднял ui с 17,0 % до 69,1 %, JVM-тесты ViewModel и чистой UI-логики — до 81,8 % (§14).
-    "ui" to 81.8,
-    "data" to 93.6,
+    // Факт Testing: domain 96.36 %, ui 88.02 %, data 94.61 %. Пороги, отставшие больше чем на 1 п.п., подняты.
+    "domain" to 96.3,
+    "ui" to 87.1,
+    "data" to 94.6,
 )
+
+/**
+ * Храповик покрытия. Чистые функции, чтобы границы и формат сообщения проверял самотест.
+ * Порог факта сравнивается с порогом из [coverageThresholds] (его читает checkCoverage);
+ * порог из AGENTS.md §10 показывается в сообщении вторым числом как главный источник.
+ */
+object CoverageRatchet {
+    const val ALLOWANCE = 1.0
+    private const val EPSILON = 1e-9
+
+    fun formatPercent(value: Double): String = "%.2f".format(Locale.ROOT, value)
+
+    fun formatThreshold(value: Double): String = value.toString()
+
+    fun parseDocThresholds(text: String): Map<String, Double> =
+        Regex("""(domain|ui|data)\s*≥\s*([\d]+(?:[.,]\d+)?)\s*%""")
+            .findAll(text)
+            .associate { it.groupValues[1] to it.groupValues[2].replace(',', '.').toDouble() }
+
+    fun docThresholds(file: java.io.File): Map<String, Double> =
+        if (file.isFile) parseDocThresholds(file.readText()) else emptyMap()
+
+    fun failure(
+        layer: String,
+        percent: Double,
+        threshold: Double,
+        docThreshold: Double?,
+    ): String? {
+        if (percent <= threshold + ALLOWANCE + EPSILON) return null
+        val doc = docThreshold?.let(::formatThreshold) ?: "не найден"
+        return "покрытие слоя $layer = ${formatPercent(percent)} %, порог ${formatThreshold(threshold)} % — " +
+            "поднимите порог в AGENTS.md §10 этим change-set'ом " +
+            "(главный источник — AGENTS.md §10: $doc %; копия в checkCoverage: ${formatThreshold(threshold)} %)"
+    }
+}
+
+tasks.register("checkCoverageSelfTest") {
+    group = "verification"
+    description = "Самотест храповика checkCoverage: граница 1 п.п., формат сообщения и разбор порогов AGENTS.md §10."
+
+    doLast {
+        fun check(condition: Boolean, message: String) {
+            if (!condition) throw GradleException("checkCoverageSelfTest: $message")
+        }
+
+        check(CoverageRatchet.failure("domain", 93.4, 92.4, 92.4) == null, "ровно +1,0 п.п. — ещё не ошибка")
+        check(CoverageRatchet.failure("domain", 90.0, 92.4, 92.4) == null, "ниже порога храповик не срабатывает")
+        val over = CoverageRatchet.failure("domain", 93.41, 92.4, 92.4)
+        check(over != null, "+1,01 п.п. → ошибка")
+        check(
+            over!!.startsWith(
+                "покрытие слоя domain = 93.41 %, порог 92.4 % — поднимите порог в AGENTS.md §10 этим change-set'ом",
+            ),
+            "текст требуемого сообщения: $over",
+        )
+        check(over.contains("главный источник — AGENTS.md §10: 92.4 %"), "главный источник указан")
+        check(over.contains("копия в checkCoverage: 92.4 %"), "копия в checkCoverage указана")
+
+        val other = CoverageRatchet.failure("ui", 90.0, 86.0, 85.0)
+        check(
+            other != null && other.contains("порог 86.0 %") && other.contains("AGENTS.md §10: 85.0 %"),
+            "если копии разошлись, видны оба числа: $other",
+        )
+        val noDoc = CoverageRatchet.failure("ui", 90.0, 86.0, null)
+        check(noDoc != null && noDoc.contains("AGENTS.md §10: не найден"), "отсутствие порога §10 не прячется")
+
+        val parsed = CoverageRatchet.parseDocThresholds("| domain ≥ 95,3 %, ui ≥ 86,0 %, data ≥ 93,6 % |")
+        check(
+            parsed["domain"] == 95.3 && parsed["ui"] == 86.0 && parsed["data"] == 93.6,
+            "разбор строки §10: $parsed",
+        )
+        println("checkCoverageSelfTest: OK")
+    }
+}
 
 tasks.register("checkCoverage") {
     group = "verification"
-    description = "Line-покрытие по слоям domain → ui → data не ниже порогов (AGENTS.md §14)."
-    dependsOn("createDebugUnitTestCoverageReport")
+    description = "Line-покрытие по слоям domain → ui → data: не ниже порогов и не выше порога больше чем на 1 п.п. (AGENTS.md §14)."
+    dependsOn("createDebugUnitTestCoverageReport", "checkCoverageSelfTest")
 
     val reportFile = layout.buildDirectory.file("reports/coverage/test/debug/report.xml")
     val thresholds = coverageThresholds.toMap()
+    val agentsDoc = rootProject.file("dev/AGENTS.md")
 
     doLast {
         val file = reportFile.get().asFile
@@ -100,7 +177,9 @@ tasks.register("checkCoverage") {
             }
         }
 
+        val docThresholds = CoverageRatchet.docThresholds(agentsDoc)
         val failures = mutableListOf<String>()
+        val ratchetFailures = mutableListOf<String>()
         for (layer in listOf("domain", "ui", "data")) {
             val missed = totals.getValue(layer)[0]
             val covered = totals.getValue(layer)[1]
@@ -108,16 +187,25 @@ tasks.register("checkCoverage") {
             val percent = if (total == 0L) 0.0 else covered * 100.0 / total
             val threshold = thresholds.getValue(layer)
             val ok = percent >= threshold
-            println(
-                "checkCoverage: $layer — ${"%.2f".format(Locale.ROOT, percent)}% " +
-                    "($covered/$total), порог $threshold% — ${if (ok) "OK" else "FAIL"}",
-            )
-            if (!ok) {
-                failures += "$layer: ${"%.2f".format(Locale.ROOT, percent)}% < $threshold%"
+            val ratchet = CoverageRatchet.failure(layer, percent, threshold, docThresholds[layer])
+            val percentText = CoverageRatchet.formatPercent(percent)
+            val thresholdText = CoverageRatchet.formatThreshold(threshold)
+            val status = when {
+                !ok -> "FAIL"
+                ratchet != null -> "ПОРА ПОДНЯТЬ ПОРОГ"
+                else -> "OK"
             }
+            println("checkCoverage: $layer — $percentText% ($covered/$total), порог $thresholdText% — $status")
+            if (!ok) failures += "$layer: $percentText% < $thresholdText%"
+            if (ratchet != null) ratchetFailures += ratchet
         }
-        if (failures.isNotEmpty()) {
-            throw GradleException("Покрытие ниже порогов (AGENTS.md §14): ${failures.joinToString("; ")}")
+        if (failures.isNotEmpty() || ratchetFailures.isNotEmpty()) {
+            val messages = mutableListOf<String>()
+            if (failures.isNotEmpty()) {
+                messages += "Покрытие ниже порогов (AGENTS.md §14): ${failures.joinToString("; ")}"
+            }
+            messages += ratchetFailures
+            throw GradleException(messages.joinToString("\n"))
         }
     }
 }

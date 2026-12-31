@@ -1,7 +1,7 @@
 # Скилы по итогам работ (каталог)
 
 Дата: 17.12.2026. Основание: сессия «процесс макета 1:1» + сборка кликабельного
-HTML-макета ProCoins 2 (9 экранов, оверлеи, две темы, Playwright-проверка).
+HTML-макета GoPinkMoney (9 экранов, оверлеи, две темы, Playwright-проверка).
 
 Формат — Agent Skills (agentskills.io): папка + SKILL.md (frontmatter name/description
 + инструкции) + references/ + scripts/ + assets/. Совместим с Claude Code, OpenAI
@@ -84,14 +84,14 @@ procoins-design-system, procoins-html-mockup (+ `prototype/`), design-workflow (
   ловушки.
 
 #### 3. procoins-html-mockup — проектный (сопровождение макета)
-- **Зачем / триггер:** «добавь/обнови экран в макете ProCoins», «покажи макет»,
+- **Зачем / триггер:** «добавь/обнови экран в макете GoPinkMoney», «покажи макет»,
   «почему макет разошёлся с приложением».
 - **Содержимое:** где лежит папка (`dev/skills/procoins-html-mockup/prototype/`);
   карта экранов/оверлеев/состояний; демо-данные (декабрь из снимков 12.12, октябрь из
   @Preview; PIN 1234; demo@procoins.ru / secret); известные упрощения; как добавить экран
   (render → state → action → тест → preview); как обновить после изменений приложения
   (свежие рендеры → diff → данные/токены/строки → тесты → preview); запрет менять
-  ProCoins_2; ссылки на README и PROCESS.md.
+  GoPinkMoney; ссылки на README и PROCESS.md.
 - **Статус:** готов (17.12.2026): `dev/skills/procoins-html-mockup/` — SKILL.md,
   README, prototype, скрипты превью.
 
@@ -109,7 +109,7 @@ procoins-design-system, procoins-html-mockup (+ `prototype/`), design-workflow (
 #### 5. design-workflow — оркестратор процесса (из PROCESS.md v2)
 - **Зачем / триггер:** пришла задача «Экран X» / «новый блок» / «макет на аппрув».
 - **Содержимое:** этапы 0–8 (Vikunja → снимок стиля → макет/эскиз → код прототипа →
-  рендер/ревью → кликабельный демо → аппрув → реализация в ProCoins_2 → pixel-diff/golden);
+  рендер/ревью → кликабельный демо → аппрув → реализация в GoPinkMoney → pixel-diff/golden);
   границы (прототип отдельно, приложение не трогаем до аппрува, моки не переносятся);
   роли инструментов (dsh-vikunja-watch, compose-preview, UI Builder, compose-catalog,
   design-review, Playwright/эмулятор, Roborazzi/Paparazzi, CMP Web, Appetize, Maestro;
@@ -120,7 +120,7 @@ procoins-design-system, procoins-html-mockup (+ `prototype/`), design-workflow (
 ### B. Следующие — писать после первого реального прохода
 
 #### 6. procoins-implement — проектный
-Перенос одобренного макета в ProCoins_2 по архитектуре: слои, ViewModel/UiState,
+Перенос одобренного макета в GoPinkMoney по архитектуре: слои, ViewModel/UiState,
 навигация, DI, строки/ресурсы; чек-лист «моки не попали в приложение»; как использовать
 AGENTS.md §3–5; ревью PR. **Нужен пилот:** один экран, реализованный по процессу.
 
@@ -166,9 +166,9 @@ Frontmatter SKILL.md:
 
     ---
     name: procoins-design-system
-    description: Дизайн-система ProCoins 2 (Theme.kt, Type.kt, dimens.xml, строки,
+    description: Дизайн-система GoPinkMoney (Theme.kt, Type.kt, dimens.xml, строки,
       иконки, суммы). Использовать при создании/правке любого экрана, блока, макета
-      или ревью вёрстки ProCoins — чтобы брать токены и компоненты приложения, а не
+      или ревью вёрстки GoPinkMoney — чтобы брать токены и компоненты приложения, а не
       подбирать значения на глаз.
     ---
 

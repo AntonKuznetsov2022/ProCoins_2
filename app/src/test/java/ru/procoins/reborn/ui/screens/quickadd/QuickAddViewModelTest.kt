@@ -1,11 +1,13 @@
 package ru.procoins.reborn.ui.screens.quickadd
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -23,12 +25,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import ru.procoins.reborn.R
-import ru.procoins.reborn.domain.FakeLedgerRepository
+import ru.procoins.reborn.data.FakeSessionRepository
 import ru.procoins.reborn.domain.Fixtures
 import ru.procoins.reborn.domain.model.AccountCard
+import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.Dates
+import ru.procoins.reborn.domain.model.LedgerIcon
 import ru.procoins.reborn.domain.model.TransactionKind
-import ru.procoins.reborn.domain.usecase.AccountEdit
 import ru.procoins.reborn.domain.usecase.BuildAccountCardUseCase
 import ru.procoins.reborn.domain.usecase.BuildAccountsUseCase
 import ru.procoins.reborn.domain.usecase.BuildBudgetsUseCase
@@ -36,8 +39,11 @@ import ru.procoins.reborn.domain.usecase.BuildPeriodRangeUseCase
 import ru.procoins.reborn.domain.usecase.BuildQuickAddCellsUseCase
 import ru.procoins.reborn.domain.usecase.BuildQuickAddIncomesUseCase
 import ru.procoins.reborn.domain.usecase.LedgerSnapshot
+import ru.procoins.reborn.domain.usecase.LedgerSnapshotCache
+import ru.procoins.reborn.domain.usecase.ObserveDefaultAccountUseCase
+import ru.procoins.reborn.ui.icon.AccountIconImages
 import ru.procoins.reborn.domain.usecase.QuickAddPrefill
-import ru.procoins.reborn.domain.usecase.UpdateAccountUseCase
+import ru.procoins.reborn.domain.usecase.SetDefaultAccountUseCase
 import ru.procoins.reborn.ui.awaitState
 import ru.procoins.reborn.ui.keepCollected
 import ru.procoins.reborn.ui.model.UiText
@@ -74,7 +80,8 @@ class QuickAddViewModelTest {
         assertEquals(listOf("a1", "a2"), board.accounts.map { it.id })
         assertEquals(49_200.0, board.accounts[0].balance, DELTA)
         assertEquals("RUB", board.accounts[0].currency)
-        assertEquals("wallet", board.accounts[0].icon)
+        assertEquals("wallet", board.accounts[0].icon?.id)
+        assertEquals("CreditCard", board.accounts[0].icon?.iconName)
         assertEquals(0.0, board.accounts[1].balance, DELTA)
         assertEquals("USD", board.accounts[1].currency)
 
@@ -92,7 +99,25 @@ class QuickAddViewModelTest {
         assertEquals(300.0, board.cells[1].fact, DELTA)
         assertFalse(board.cells[1].hasLimit)
         assertEquals(0, board.cells[1].percent)
-        assertFalse(board.isEmpty)
+    }
+
+    @Test
+    fun `иконки статей из tb_icon попадают на плитки доски`() = runTest(dispatcher) {
+        val customSnapshot = snapshot().copy(
+            icons = listOf(
+                Fixtures.icon(id = "wallet", iconName = "CreditCard", labelRu = "Кошелёк"),
+                Fixtures.icon(id = "food", iconName = "Restaurant", labelRu = "Продукты"),
+                Fixtures.icon(id = "cash", iconName = "Payments", labelRu = "Зарплата"),
+            ),
+        )
+        val viewModel = viewModel(SnapshotLoader(customSnapshot))
+        keepCollected(viewModel.uiState)
+
+        val board = awaitContent(viewModel)
+
+        assertEquals("Restaurant", board.cells.first { it.categoryId == "e1" }.iconUi?.iconName)
+        assertEquals("Payments", board.incomes.single().iconUi?.iconName)
+        assertEquals("CreditCard", board.accounts.first().icon?.iconName)
     }
 
     @Test
@@ -110,7 +135,9 @@ class QuickAddViewModelTest {
 
         val board = awaitContent(viewModel)
 
-        assertTrue(board.isEmpty)
+        assertTrue(board.accounts.isEmpty())
+        assertTrue(board.incomes.isEmpty())
+        assertTrue(board.cells.isEmpty())
     }
 
     @Test
@@ -132,6 +159,7 @@ class QuickAddViewModelTest {
     fun `инвалидация снимка обновляет доску и не закрывает шторку счета`() = runTest(dispatcher) {
         val loader = SnapshotLoader(snapshot())
         val cache = testSnapshotCache(load = { loader.load() }, scope = backgroundScope)
+        val session = FakeSessionRepository()
         val viewModel = QuickAddViewModel(
             snapshotCache = cache,
             buildAccounts = BuildAccountsUseCase(),
@@ -139,7 +167,8 @@ class QuickAddViewModelTest {
             buildIncomes = BuildQuickAddIncomesUseCase(),
             buildPeriodRange = BuildPeriodRangeUseCase(),
             buildAccountCard = BuildAccountCardUseCase(),
-            updateAccount = UpdateAccountUseCase(ledgerFor(loader.value)),
+            observeDefaultAccount = ObserveDefaultAccountUseCase(session),
+            setDefaultAccount = SetDefaultAccountUseCase(session),
         )
         keepCollected(viewModel.uiState)
         awaitContent(viewModel)
@@ -156,6 +185,61 @@ class QuickAddViewModelTest {
         assertEquals(50_200.0, updated.board.accounts.first().balance, DELTA)
         assertSame(card, viewModel.accountCard.value)
         assertEquals(2, loader.calls)
+    }
+
+    @Test
+    fun `правка счёта обновляет плитку без перечитки базы`() = runTest(dispatcher) {
+        val loader = SnapshotLoader(snapshot())
+        val cache = testSnapshotCache(load = { loader.load() }, scope = backgroundScope)
+        val viewModel = viewModel(loader, snapshotCache = cache)
+        val subscription = backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        awaitContent(viewModel)
+        assertEquals(1, loader.calls)
+
+        subscription.cancel()
+        runCurrent()
+        val edited = snapshot(accountBalance = 2_000.0).categories
+            .first { it.id == "a1" }
+            .copy(name = "Наличные")
+        cache.publishAccountEdit(edited)
+
+        val content = viewModel.uiState.value as QuickAddUiState.Content
+        val row = content.board.accounts.first { it.id == "a1" }
+        assertEquals("Наличные", row.name)
+        assertEquals(50_200.0, row.balance, DELTA)
+        // Точечная правка не перечитала базу и не пересобрала всю доску.
+        assertEquals(1, loader.calls)
+
+        viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
+        val card = awaitCard(viewModel)
+        assertEquals("Наличные", card.account.name)
+        assertEquals(50_200.0, card.balance, DELTA)
+    }
+
+    @Test
+    fun `правка иконки счёта обновляет плитку без перечитки базы`() = runTest(dispatcher) {
+        val base = snapshot().copy(
+            icons = listOf(
+                Fixtures.icon(id = "wallet", iconName = "CreditCard", labelRu = "Кошелёк"),
+                Fixtures.icon(id = "card", iconName = "Savings", labelRu = "Карта"),
+            ),
+        )
+        val loader = SnapshotLoader(base)
+        val cache = testSnapshotCache(load = { loader.load() }, scope = backgroundScope)
+        val viewModel = viewModel(loader, snapshotCache = cache)
+        val subscription = backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        awaitContent(viewModel)
+        assertEquals("wallet", (viewModel.uiState.value as QuickAddUiState.Content).board.accounts.first { it.id == "a1" }.icon?.id)
+
+        subscription.cancel()
+        runCurrent()
+        cache.publishAccountEdit(base.categories.first { it.id == "a1" }.copy(icon = "card"))
+
+        val row = (viewModel.uiState.value as QuickAddUiState.Content).board.accounts.first { it.id == "a1" }
+        assertEquals("card", row.icon?.id)
+        assertEquals(1, loader.calls)
     }
 
     @Test
@@ -285,144 +369,83 @@ class QuickAddViewModelTest {
     }
 
     @Test
-    fun `успешное сохранение счета обновляет базу, закрывает шторку и показывает сообщение`() =
+    fun `сигналы снимка во время пересчёта не отменяют его и дают последнюю версию`() =
         runTest(dispatcher) {
-            val snapshot = snapshot()
-            val loader = SnapshotLoader(snapshot)
-            val ledger = ledgerFor(snapshot)
-            val viewModel = viewModel(loader, ledger)
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            var loads = 0
+            val cache = testSnapshotCache(
+                load = {
+                    loads++
+                    when (loads) {
+                        1 -> snapshot()
+                        2 -> {
+                            firstGate.await()
+                            snapshot(accountBalance = 2_000.0)
+                        }
+                        else -> {
+                            secondGate.await()
+                            snapshot(accountBalance = 3_000.0)
+                        }
+                    }
+                },
+                scope = backgroundScope,
+            )
+            val session = FakeSessionRepository()
+            val viewModel = QuickAddViewModel(
+                snapshotCache = cache,
+                buildAccounts = BuildAccountsUseCase(),
+                buildCells = BuildQuickAddCellsUseCase(BuildBudgetsUseCase()),
+                buildIncomes = BuildQuickAddIncomesUseCase(),
+                buildPeriodRange = BuildPeriodRangeUseCase(),
+                buildAccountCard = BuildAccountCardUseCase(),
+                observeDefaultAccount = ObserveDefaultAccountUseCase(session),
+                setDefaultAccount = SetDefaultAccountUseCase(session),
+            )
             keepCollected(viewModel.uiState)
             awaitContent(viewModel)
-            val effect = backgroundScope.async { viewModel.uiEffect.first() }
+
+            cache.invalidate()
             runCurrent()
-            viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
-            val card = awaitCard(viewModel)
-            assertEquals("a1", card.account.id)
+            cache.invalidate()
+            runCurrent()
+            firstGate.complete(Unit)
+            val intermediate = awaitState(viewModel.uiState) {
+                it is QuickAddUiState.Content && it.board.accounts.first().balance == 50_200.0
+            } as QuickAddUiState.Content
+            assertEquals(50_200.0, intermediate.board.accounts.first().balance, DELTA)
 
-            viewModel.handleEvent(
-                QuickAddUiEvent.SaveAccount(
-                    AccountEdit(
-                        name = "Новый кошелек",
-                        color = "#112233",
-                        icon = "new",
-                        currency = "RUB",
-                        balance = 60_000.0,
-                        includeInBalance = false,
-                    ),
-                ),
-            )
-            advanceUntilIdle()
-
-            assertNull(viewModel.accountCard.value)
-            val updated = ledger.categoriesSnapshot().first { it.id == "a1" }
-            assertEquals("Новый кошелек", updated.name)
-            assertEquals("#112233", updated.color)
-            assertEquals("new", updated.icon)
-            assertEquals("purse_done", updated.rawType)
-            assertEquals(11_800.0, updated.value, DELTA)
-            assertEquals(
-                listOf<QuickAddUiEffect>(
-                    QuickAddUiEffect.ShowMessage(UiText.Res(R.string.account_sheet_saved)),
-                ),
-                listOf(effect.await()),
-            )
+            secondGate.complete(Unit)
+            val latest = awaitState(viewModel.uiState) {
+                it is QuickAddUiState.Content && it.board.accounts.first().balance == 51_200.0
+            } as QuickAddUiState.Content
+            assertEquals(51_200.0, latest.board.accounts.first().balance, DELTA)
         }
 
     @Test
-    fun `неверная правка счета оставляет шторку открытой`() = runTest(dispatcher) {
-        val snapshot = snapshot()
-        val loader = SnapshotLoader(snapshot)
-        val viewModel = viewModel(loader, ledgerFor(snapshot))
-        keepCollected(viewModel.uiState)
-        awaitContent(viewModel)
-        val effect = backgroundScope.async { viewModel.uiEffect.first() }
-        runCurrent()
-        viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
-        awaitCard(viewModel)
-        val edit = AccountEdit(
-            name = "Ок",
-            color = "",
-            icon = "",
-            currency = "RUB",
-            balance = 1_000.0,
-            includeInBalance = true,
+    fun `иконки счетов приходят из снимка и грузятся логотипами`() = runTest(dispatcher) {
+        var requested: List<LedgerIcon> = emptyList()
+        val viewModel = viewModel(
+            SnapshotLoader(snapshot()),
+            accountIconImages = AccountIconImages { icons ->
+                requested = icons
+                emptyMap()
+            },
         )
-
-        viewModel.handleEvent(QuickAddUiEvent.SaveAccount(edit.copy(name = " ")))
-        viewModel.handleEvent(QuickAddUiEvent.SaveAccount(edit.copy(balance = Double.NaN)))
-        viewModel.handleEvent(QuickAddUiEvent.SaveAccount(edit.copy(currency = "")))
+        keepCollected(viewModel.uiState)
+        keepCollected(viewModel.accountIcons)
+        awaitContent(viewModel)
         advanceUntilIdle()
 
-        assertNotNull(viewModel.accountCard.value)
-        assertFalse(effect.isCompleted)
+        val icons = viewModel.accountIcons.value
+        assertEquals(listOf("wallet"), icons.map { it.id })
+        assertEquals("CreditCard", icons.single().iconName)
+        assertEquals("Кошелёк", icons.single().labelRu)
+        assertEquals(listOf("wallet"), requested.map { it.id })
     }
 
     @Test
-    fun `сбой сохранения счета закрывает шторку и показывает ошибку`() = runTest(dispatcher) {
-        val snapshot = snapshot()
-        val loader = SnapshotLoader(snapshot)
-        val ledger = ledgerFor(snapshot)
-        ledger.updateAccountFails = true
-        val viewModel = viewModel(loader, ledger)
-        keepCollected(viewModel.uiState)
-        awaitContent(viewModel)
-        val effect = backgroundScope.async { viewModel.uiEffect.first() }
-        runCurrent()
-        viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
-        awaitCard(viewModel)
-
-        viewModel.handleEvent(
-            QuickAddUiEvent.SaveAccount(
-                AccountEdit(
-                    name = "Ок",
-                    color = "",
-                    icon = "",
-                    currency = "RUB",
-                    balance = 1_000.0,
-                    includeInBalance = true,
-                ),
-            ),
-        )
-        advanceUntilIdle()
-
-        assertNull(viewModel.accountCard.value)
-        assertEquals(
-            listOf<QuickAddUiEffect>(
-                QuickAddUiEffect.ShowMessage(UiText.Res(R.string.error_unexpected)),
-            ),
-            listOf(effect.await()),
-        )
-    }
-
-    @Test
-    fun `сохранение без открытой шторки ничего не делает`() = runTest(dispatcher) {
-        val loader = SnapshotLoader(snapshot())
-        val viewModel = viewModel(loader)
-        keepCollected(viewModel.uiState)
-        awaitContent(viewModel)
-        val effect = backgroundScope.async { viewModel.uiEffect.first() }
-        runCurrent()
-
-        viewModel.handleEvent(
-            QuickAddUiEvent.SaveAccount(
-                AccountEdit(
-                    name = "Ок",
-                    color = "",
-                    icon = "",
-                    currency = "RUB",
-                    balance = 1_000.0,
-                    includeInBalance = true,
-                ),
-            ),
-        )
-        advanceUntilIdle()
-
-        assertNull(viewModel.accountCard.value)
-        assertFalse(effect.isCompleted)
-    }
-
-    @Test
-    fun `тап по счету выбирает его и открывает шторку, Отмена снимает выбор`() = runTest(dispatcher) {
+    fun `тап по счету открывает шторку и не выбирает счет`() = runTest(dispatcher) {
         val viewModel = viewModel(SnapshotLoader(snapshot()))
         keepCollected(viewModel.uiState)
         awaitContent(viewModel)
@@ -430,130 +453,86 @@ class QuickAddViewModelTest {
         viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
         val card = awaitCard(viewModel)
         assertEquals("a1", card.account.id)
-        val selected = awaitState(viewModel.uiState) {
-            it is QuickAddUiState.Content && it.board.selectedAccountId == "a1"
-        } as QuickAddUiState.Content
-        assertEquals("Кошелек", selected.board.selectedAccount?.name)
 
         viewModel.handleEvent(QuickAddUiEvent.CloseAccount)
         assertNull(viewModel.accountCard.value)
-        assertEquals(
-            "a1",
-            (viewModel.uiState.value as QuickAddUiState.Content).board.selectedAccountId,
-        )
-
-        viewModel.handleEvent(QuickAddUiEvent.CancelSelection)
-        assertNull((viewModel.uiState.value as QuickAddUiState.Content).board.selectedAccountId)
+        assertTrue((viewModel.uiState.value as QuickAddUiState.Content).board.accounts.isNotEmpty())
     }
 
     @Test
-    fun `тап по статье без выбранного счета открывает расход с пустым счетом`() =
-        runTest(dispatcher) {
-            val viewModel = viewModel(SnapshotLoader(snapshot()))
-            keepCollected(viewModel.uiState)
-            awaitContent(viewModel)
-            val effect = backgroundScope.async { viewModel.uiEffect.first() }
-            runCurrent()
+    fun `тап по статье открывает расход с пустым счетом`() = runTest(dispatcher) {
+        val viewModel = viewModel(SnapshotLoader(snapshot()))
+        keepCollected(viewModel.uiState)
+        awaitContent(viewModel)
+        val effect = backgroundScope.async { viewModel.uiEffect.first() }
+        runCurrent()
 
-            viewModel.handleEvent(QuickAddUiEvent.TapExpense("e1"))
-            advanceUntilIdle()
+        viewModel.handleEvent(QuickAddUiEvent.TapExpense("e1"))
+        advanceUntilIdle()
 
-            assertEquals(
-                QuickAddUiEffect.OpenForm(
-                    QuickAddPrefill(
-                        kind = TransactionKind.Expense,
-                        categoryId = "e1",
-                        accountId = "",
-                        destinationId = "",
-                    ),
+        assertEquals(
+            QuickAddUiEffect.OpenForm(
+                QuickAddPrefill(
+                    kind = TransactionKind.Expense,
+                    categoryId = "e1",
+                    accountId = "",
+                    destinationId = "",
                 ),
-                effect.await(),
-            )
-            assertNull((viewModel.uiState.value as QuickAddUiState.Content).board.selectedAccountId)
-        }
+            ),
+            effect.await(),
+        )
+    }
 
     @Test
-    fun `тап по статье с выбранным счетом переносит счет в форму и снимает выбор`() =
-        runTest(dispatcher) {
-            val viewModel = viewModel(SnapshotLoader(snapshot()))
-            keepCollected(viewModel.uiState)
-            awaitContent(viewModel)
-            viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
-            awaitCard(viewModel)
-            viewModel.handleEvent(QuickAddUiEvent.CloseAccount)
-            val effect = backgroundScope.async { viewModel.uiEffect.first() }
-            runCurrent()
+    fun `тап по счету не подставляет счет в следующую статью расхода`() = runTest(dispatcher) {
+        val viewModel = viewModel(SnapshotLoader(snapshot()))
+        keepCollected(viewModel.uiState)
+        awaitContent(viewModel)
+        viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
+        awaitCard(viewModel)
+        viewModel.handleEvent(QuickAddUiEvent.CloseAccount)
+        val effect = backgroundScope.async { viewModel.uiEffect.first() }
+        runCurrent()
 
-            viewModel.handleEvent(QuickAddUiEvent.TapExpense("e1"))
-            advanceUntilIdle()
+        viewModel.handleEvent(QuickAddUiEvent.TapExpense("e1"))
+        advanceUntilIdle()
 
-            assertEquals(
-                QuickAddUiEffect.OpenForm(
-                    QuickAddPrefill(
-                        kind = TransactionKind.Expense,
-                        categoryId = "e1",
-                        accountId = "a1",
-                        destinationId = "",
-                    ),
+        assertEquals(
+            QuickAddUiEffect.OpenForm(
+                QuickAddPrefill(
+                    kind = TransactionKind.Expense,
+                    categoryId = "e1",
+                    accountId = "",
+                    destinationId = "",
                 ),
-                effect.await(),
-            )
-            assertNull((viewModel.uiState.value as QuickAddUiState.Content).board.selectedAccountId)
-        }
+            ),
+            effect.await(),
+        )
+    }
 
     @Test
-    fun `тап по поступлению без выбранного счета открывает доход с категорией`() =
-        runTest(dispatcher) {
-            val viewModel = viewModel(SnapshotLoader(snapshot()))
-            keepCollected(viewModel.uiState)
-            awaitContent(viewModel)
-            val effect = backgroundScope.async { viewModel.uiEffect.first() }
-            runCurrent()
+    fun `тап по поступлению открывает доход с категорией`() = runTest(dispatcher) {
+        val viewModel = viewModel(SnapshotLoader(snapshot()))
+        keepCollected(viewModel.uiState)
+        awaitContent(viewModel)
+        val effect = backgroundScope.async { viewModel.uiEffect.first() }
+        runCurrent()
 
-            viewModel.handleEvent(QuickAddUiEvent.TapIncome("i1"))
-            advanceUntilIdle()
+        viewModel.handleEvent(QuickAddUiEvent.TapIncome("i1"))
+        advanceUntilIdle()
 
-            assertEquals(
-                QuickAddUiEffect.OpenForm(
-                    QuickAddPrefill(
-                        kind = TransactionKind.Income,
-                        categoryId = "i1",
-                        accountId = "",
-                        destinationId = "",
-                    ),
+        assertEquals(
+            QuickAddUiEffect.OpenForm(
+                QuickAddPrefill(
+                    kind = TransactionKind.Income,
+                    categoryId = "i1",
+                    accountId = "",
+                    destinationId = "",
                 ),
-                effect.await(),
-            )
-        }
-
-    @Test
-    fun `тап по поступлению с выбранным счетом зачисляет доход на него`() =
-        runTest(dispatcher) {
-            val viewModel = viewModel(SnapshotLoader(snapshot()))
-            keepCollected(viewModel.uiState)
-            awaitContent(viewModel)
-            viewModel.handleEvent(QuickAddUiEvent.OpenAccount("a1"))
-            awaitCard(viewModel)
-            viewModel.handleEvent(QuickAddUiEvent.CloseAccount)
-            val effect = backgroundScope.async { viewModel.uiEffect.first() }
-            runCurrent()
-
-            viewModel.handleEvent(QuickAddUiEvent.TapIncome("i1"))
-            advanceUntilIdle()
-
-            assertEquals(
-                QuickAddUiEffect.OpenForm(
-                    QuickAddPrefill(
-                        kind = TransactionKind.Income,
-                        categoryId = "i1",
-                        accountId = "",
-                        destinationId = "a1",
-                    ),
-                ),
-                effect.await(),
-            )
-            assertNull((viewModel.uiState.value as QuickAddUiState.Content).board.selectedAccountId)
-        }
+            ),
+            effect.await(),
+        )
+    }
 
     @Test
     fun `тап не по своему виду и неизвестные id не открывают форму`() = runTest(dispatcher) {
@@ -572,11 +551,82 @@ class QuickAddViewModelTest {
         assertFalse(effect.isCompleted)
     }
 
+    @Test
+    fun `звезда счета включает и снимает счет по умолчанию с сообщениями`() =
+        runTest(dispatcher) {
+            val session = FakeSessionRepository()
+            val viewModel = viewModel(SnapshotLoader(snapshot()), session = session)
+            keepCollected(viewModel.uiState)
+            awaitContent(viewModel)
+            val effects = backgroundScope.async { viewModel.uiEffect.take(2).toList() }
+            runCurrent()
+
+            viewModel.handleEvent(QuickAddUiEvent.ToggleDefaultAccount("a2"))
+            advanceUntilIdle()
+            assertEquals(
+                "a2",
+                (viewModel.uiState.value as QuickAddUiState.Content).defaultAccountId,
+            )
+            assertEquals("a2", session.defaultAccountId.first())
+
+            viewModel.handleEvent(QuickAddUiEvent.ToggleDefaultAccount("a2"))
+            advanceUntilIdle()
+            assertEquals(
+                "",
+                (viewModel.uiState.value as QuickAddUiState.Content).defaultAccountId,
+            )
+            assertNull(session.defaultAccountId.first())
+            assertEquals(
+                listOf(
+                    QuickAddUiEffect.ShowMessage(
+                        UiText.Res(R.string.account_default_selected, listOf("Доллары")),
+                    ),
+                    QuickAddUiEffect.ShowMessage(
+                        UiText.Res(R.string.account_default_cleared, listOf("Доллары")),
+                    ),
+                ),
+                effects.await(),
+            )
+        }
+
+    @Test
+    fun `звезда не для счета и неизвестный id ничего не меняют`() = runTest(dispatcher) {
+        val session = FakeSessionRepository()
+        val viewModel = viewModel(SnapshotLoader(snapshot()), session = session)
+        keepCollected(viewModel.uiState)
+        awaitContent(viewModel)
+        val effect = backgroundScope.async { viewModel.uiEffect.first() }
+        runCurrent()
+
+        viewModel.handleEvent(QuickAddUiEvent.ToggleDefaultAccount("e1"))
+        viewModel.handleEvent(QuickAddUiEvent.ToggleDefaultAccount("missing"))
+        advanceUntilIdle()
+
+        assertNull(session.defaultAccountId.first())
+        assertFalse(effect.isCompleted)
+    }
+
+    @Test
+    fun `стартовый счет по умолчанию приходит с доски`() = runTest(dispatcher) {
+        val session = FakeSessionRepository()
+        session.setDefaultAccountId("a2")
+        val viewModel = viewModel(SnapshotLoader(snapshot()), session = session)
+        keepCollected(viewModel.uiState)
+        awaitContent(viewModel)
+
+        assertEquals(
+            "a2",
+            (viewModel.uiState.value as QuickAddUiState.Content).defaultAccountId,
+        )
+    }
+
     private fun TestScope.viewModel(
         loader: SnapshotLoader,
-        ledger: FakeLedgerRepository = ledgerFor(loader.value),
+        session: FakeSessionRepository = FakeSessionRepository(),
+        accountIconImages: AccountIconImages = AccountIconImages { emptyMap() },
+        snapshotCache: LedgerSnapshotCache? = null,
     ): QuickAddViewModel {
-        val cache = testSnapshotCache(load = { loader.load() }, scope = backgroundScope)
+        val cache = snapshotCache ?: testSnapshotCache(load = { loader.load() }, scope = backgroundScope)
         return QuickAddViewModel(
             snapshotCache = cache,
             buildAccounts = BuildAccountsUseCase(),
@@ -584,7 +634,9 @@ class QuickAddViewModelTest {
             buildIncomes = BuildQuickAddIncomesUseCase(),
             buildPeriodRange = BuildPeriodRangeUseCase(),
             buildAccountCard = BuildAccountCardUseCase(),
-            updateAccount = UpdateAccountUseCase(ledger),
+            observeDefaultAccount = ObserveDefaultAccountUseCase(session),
+            setDefaultAccount = SetDefaultAccountUseCase(session),
+            accountIconImages = accountIconImages,
         )
     }
 
@@ -594,13 +646,6 @@ class QuickAddViewModelTest {
 
     private suspend fun TestScope.awaitCard(viewModel: QuickAddViewModel): AccountCard =
         awaitState(viewModel.accountCard) { it != null } as AccountCard
-
-    private fun ledgerFor(snapshot: LedgerSnapshot) = FakeLedgerRepository(
-        categories = snapshot.categories,
-        transactions = snapshot.transactions,
-        budgets = snapshot.budgets,
-        subcategories = snapshot.subcategories,
-    )
 
     private fun snapshot(accountBalance: Double = 1_000.0): LedgerSnapshot = LedgerSnapshot(
         transactions = listOf(
@@ -659,6 +704,9 @@ class QuickAddViewModelTest {
         ),
         subcategories = emptyList(),
         rates = Fixtures.rates,
+        icons = listOf(
+            Fixtures.icon(id = "wallet", iconName = "CreditCard", labelRu = "Кошелёк"),
+        ),
     )
 
     private class SnapshotLoader(

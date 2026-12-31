@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,6 +47,7 @@ import ru.procoins.reborn.domain.usecase.categoriesFor
 import ru.procoins.reborn.ui.components.MessageEffect
 import ru.procoins.reborn.ui.components.UiEffect
 import ru.procoins.reborn.ui.format.formatAmountInput
+import ru.procoins.reborn.ui.format.sanitizeAmountInput
 import ru.procoins.reborn.ui.format.parseAmountInput
 import ru.procoins.reborn.ui.model.UiText
 import ru.procoins.reborn.ui.model.toUiText
@@ -66,12 +68,14 @@ data class FormLineUi(
     val subcategoryId: String,
     val amount: String,
     /**
-     * Комментарий позиции: у расхода показывается под строкой «категория — сумма», у дохода —
+     * Комментарий позиции: у расхода показывается над строкой «подкатегория — сумма», у дохода —
      * только в split-правке. Название товара из чека подставляется сюда же; пусто — без комментария.
      */
     val comment: String = "",
     /** `id` существующей позиции покупки: по нему правка обновляет запись, а не создаёт новую. */
     val transactionId: String = "",
+    /** Позиция подставлена из отсканированного чека: «Убрать чек» удаляет её вместе с чеком. */
+    val fromReceipt: Boolean = false,
 )
 
 /**
@@ -107,6 +111,8 @@ sealed interface FormUiState {
         val categories: List<Category>,
         /** Счета и цели — приёмники перевода. */
         val destinations: List<Category>,
+        /** Остатки счетов в валюте счёта: справа в шторке выбора счёта. */
+        val accountBalances: Map<String, Double> = emptyMap(),
         /**
          * Счёт операции: списания у расхода и перевода, зачисления у дохода.
          */
@@ -270,6 +276,8 @@ class TransactionFormViewModel(
     private var rates: Map<String, Double> = mapOf(Money.BASE_CURRENCY to 1.0)
     private var existing: Transaction? = null
     private var lineCounter = 0
+    /** Запрос позиций чека: отмена при «Убрать чек», чтобы поздний ответ не вернул строки. */
+    private var receiptFetchJob: Job? = null
 
     /** Все категории из загрузки формы: смене вида операции не нужен новый запрос. */
     private var allCategories: List<Category> = emptyList()
@@ -362,14 +370,24 @@ class TransactionFormViewModel(
 
             is FormUiEvent.ReceiptScanned -> if (state.hasReceipt) onReceiptScanned(state, event.raw)
 
-            FormUiEvent.ReceiptCleared -> _uiState.value = state.copy(
-                receipt = null,
-                fetchedReceipt = null,
-                receiptLoading = false,
-                receiptFailure = null,
-                receiptRetryable = true,
-                error = null,
-            )
+            FormUiEvent.ReceiptCleared -> {
+                receiptFetchJob?.cancel()
+                receiptFetchJob = null
+                val kept = state.lines.filterNot { it.fromReceipt }
+                _uiState.value = state.copy(
+                    receipt = null,
+                    fetchedReceipt = null,
+                    receiptLoading = false,
+                    receiptFailure = null,
+                    receiptRetryable = true,
+                    error = null,
+                    lines = when {
+                        kept.isNotEmpty() -> kept
+                        state.kind == TransactionKind.Transfer -> emptyList()
+                        else -> listOf(FormLineUi(nextKey(), subcategoryId = "", amount = ""))
+                    },
+                )
+            }
 
             FormUiEvent.Save -> save(state)
 
@@ -393,7 +411,7 @@ class TransactionFormViewModel(
             receiptRetryable = true,
             error = null,
         )
-        viewModelScope.launch {
+        receiptFetchJob = viewModelScope.launch {
             val result = fetchReceipt(qr)
             // Пока шёл запрос, пользователь мог править форму — применяем к текущему состоянию.
             val current = _uiState.value as? FormUiState.Content ?: return@launch
@@ -429,6 +447,7 @@ class TransactionFormViewModel(
                     subcategoryId = "",
                     amount = formatAmountInput(entry.amount),
                     comment = entry.title,
+                    fromReceipt = true,
                 )
             }.ifEmpty { state.lines },
             error = null,
@@ -485,6 +504,7 @@ class TransactionFormViewModel(
                 restoredCategory = prefillCategoryId?.takeIf { prefillActive && it.isNotBlank() },
                 restoredAccount = prefillAccountId?.takeIf { prefillActive && it.isNotBlank() },
                 restoredDestination = prefillDestinationId?.takeIf { prefillActive && it.isNotBlank() },
+                defaultAccountId = form.defaultAccountId,
             )
             // У дохода поле счёта — это приёмник: `resolveFormSelection` держит его в destinationId.
             val accountId = when (kind) {
@@ -533,6 +553,7 @@ class TransactionFormViewModel(
                 accounts = form.accounts,
                 categories = categories,
                 destinations = form.destinations,
+                accountBalances = form.accountBalances,
                 accountId = accountId,
                 destinationId = if (kind == TransactionKind.Transfer) selection.destinationId else "",
                 categoryId = selection.categoryId,
@@ -936,8 +957,7 @@ class TransactionFormViewModel(
     private fun nextKey(): String = "line-${++lineCounter}"
 
     /** Поле суммы: только цифры и десятичный разделитель; выражений и знаков больше нет. */
-    private fun amountInputOf(raw: String): String =
-        raw.filter { it.isDigit() || it == ',' || it == '.' }
+    private fun amountInputOf(raw: String): String = sanitizeAmountInput(raw)
 
     /**
      * Валюта операции по умолчанию: у дохода — валюта статьи (источника), у расхода и перевода —

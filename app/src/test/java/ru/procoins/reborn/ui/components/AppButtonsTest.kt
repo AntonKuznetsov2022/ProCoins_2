@@ -2,6 +2,7 @@ package ru.procoins.reborn.ui.components
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
@@ -56,6 +57,18 @@ class AppButtonsTest : ComposeTestBase() {
             AppButton(text = "Сохранить", onClick = {}, enabled = false)
         }
         compose.onNodeWithText("СОХРАНИТЬ").assertIsNotEnabled()
+    }
+
+    @Test
+    fun fabUsesContentDescriptionAndEmitsClicks() {
+        var clicks = 0
+        setContent {
+            AppFab(onClick = { clicks++ }, contentDescription = "Добавить операцию")
+        }
+        compose.onNodeWithContentDescription("Добавить операцию")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, clicks)
     }
 }
 

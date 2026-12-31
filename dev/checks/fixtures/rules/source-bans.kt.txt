@@ -1,0 +1,19 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/probe/SourceBans.kt
+// expect: destructive-migration, log-output, log-output, log-output, log-output, navigate-literal
+package ru.procoins.reborn.ui.probe
+
+navController.navigate(AppRoutes.HOME)
+navController.navigate("home")
+navigate(route) { popUpTo(start) }
+Log.d("tag", "message")
+Log.wtf("tag", "message")
+println("message")
+android.util.Log.e("tag", "message")
+/**
+ * Без `fallbackToDestructiveMigration`: комментарий не считается.
+ */
+// .fallbackToDestructiveMigration()
+// Log.d("tag", "message")
+// println("message")
+// navigate("home")
+db.fallbackToDestructiveMigration()

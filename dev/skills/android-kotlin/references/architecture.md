@@ -1,6 +1,6 @@
 # Architecture: layers, state, data, DI
 
-ProCoins 2 already chose its shape in `dev/AGENTS.md` §3–§4: manual `AppContainer`,
+GoPinkMoney already chose its shape in `dev/AGENTS.md` §3–§4: manual `AppContainer`,
 `appViewModel`, MVI with one `handleEvent` and `UiEffect`. Hilt modules and
 `@Serializable` routes appear later only as the shape of a different project. Do not copy
 them here and do not add Hilt, Koin, or kotlinx.serialization to match them.

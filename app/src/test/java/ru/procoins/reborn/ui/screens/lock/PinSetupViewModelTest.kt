@@ -171,15 +171,31 @@ class PinSetupViewModelTest {
     }
 
     @Test
-    fun `изменить код возвращает на первый шаг с прежним вводом`() = runTest(dispatcher) {
+    fun `возврат назад очищает весь ввод и возвращает на первый шаг`() = runTest(dispatcher) {
         val harness = Harness()
 
         harness.digits("4321")
         harness.viewModel.handleEvent(PinSetupUiEvent.EditCode)
 
         assertEquals(PinSetupStep.Create, harness.state().step)
-        assertEquals("4321", harness.state().entered)
+        assertEquals("", harness.state().entered)
         assertNull(harness.state().error)
+    }
+
+    @Test
+    fun `после возврата код вводится заново с четырёх цифр`() = runTest(dispatcher) {
+        val harness = Harness()
+
+        harness.digits("4321")
+        harness.viewModel.handleEvent(PinSetupUiEvent.EditCode)
+        harness.viewModel.handleEvent(PinSetupUiEvent.Digit("9"))
+
+        assertEquals(PinSetupStep.Create, harness.state().step)
+        assertEquals("9", harness.state().entered)
+
+        harness.digits("876")
+        assertEquals(PinSetupStep.Confirm, harness.state().step)
+        assertEquals("", harness.state().entered)
     }
 
     @Test

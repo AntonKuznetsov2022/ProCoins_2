@@ -64,7 +64,7 @@ class BudgetViewModelTest {
     }
 
     @Test
-    fun `стрелки переключают месяц и возвращают его обратно`() = runTest(dispatcher) {
+    fun `свайп переключает месяц и возвращает его обратно`() = runTest(dispatcher) {
         val loader = SnapshotLoader(snapshot())
         val viewModel = viewModel(loader)
         keepCollected(viewModel.uiState)
@@ -83,6 +83,23 @@ class BudgetViewModelTest {
             it is BudgetUiState.Content && it.overview.month == MonthKey("2026-12")
         } as BudgetUiState.Content
         assertEquals(2_000.0, current.overview.spent, DELTA)
+    }
+
+    @Test
+    fun `месяц из ленты становится выбранным`() = runTest(dispatcher) {
+        val loader = SnapshotLoader(snapshot())
+        val viewModel = viewModel(loader)
+        keepCollected(viewModel.uiState)
+        awaitContent(viewModel)
+
+        viewModel.handleEvent(BudgetUiEvent.MonthSelected(MonthKey("2027-02")))
+        val february = awaitState(viewModel.uiState) {
+            it is BudgetUiState.Content && it.overview.month == MonthKey("2027-02")
+        } as BudgetUiState.Content
+
+        assertEquals(10_000.0, february.overview.limit, DELTA)
+        assertEquals(0.0, february.overview.spent, DELTA)
+        assertEquals(28, february.overview.daysLeft)
     }
 
     @Test

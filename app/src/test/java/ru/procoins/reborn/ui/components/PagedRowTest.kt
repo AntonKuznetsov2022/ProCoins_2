@@ -54,6 +54,29 @@ class PagedRowTest {
         assertEquals(0, pagedRowPage(0, 100, PAGE_WIDTH, 0))
     }
 
+    @Test
+    fun `быстрый толчок листает только одну страницу`() {
+        assertEquals(1, pagedRowFlingTarget(0f, 5_000f, 6, 1_000f))
+        assertEquals(2, pagedRowFlingTarget(1.4f, 5_000f, 6, 1_000f))
+        assertEquals(0, pagedRowFlingTarget(0f, -5_000f, 6, 1_000f))
+        assertEquals(1, pagedRowFlingTarget(1.4f, -5_000f, 6, 1_000f))
+    }
+
+    @Test
+    fun `медленный толчок возвращает к ближайшей странице`() {
+        assertEquals(0, pagedRowFlingTarget(0.3f, 100f, 6, 1_000f))
+        assertEquals(1, pagedRowFlingTarget(0.7f, 100f, 6, 1_000f))
+        assertEquals(1, pagedRowFlingTarget(0.7f, -100f, 6, 1_000f))
+    }
+
+    @Test
+    fun `флинг не уезжает за последнюю страницу`() {
+        assertEquals(5, pagedRowFlingTarget(5f, 9_000f, 6, 1_000f))
+        assertEquals(0, pagedRowFlingTarget(0f, -9_000f, 6, 1_000f))
+        assertEquals(0, pagedRowFlingTarget(0f, 9_000f, 1, 1_000f))
+        assertEquals(0, pagedRowFlingTarget(0f, 9_000f, 0, 1_000f))
+    }
+
     private companion object {
         const val PAGE_WIDTH = 300
     }

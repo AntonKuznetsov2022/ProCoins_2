@@ -10,11 +10,24 @@ import java.time.Instant
 class FormattersTest {
 
     @Test
-    fun `сумма из домена форматируется для поля ввода`() {
-        assertEquals("1234,50", formatAmountInput(1234.5))
-        assertEquals("0,00", formatAmountInput(0.0))
+    fun `сумма из домена форматируется для поля ввода без лишних нулей`() {
+        assertEquals("1234,5", formatAmountInput(1234.5))
+        assertEquals("0", formatAmountInput(0.0))
         assertEquals("1234,57", formatAmountInput(1234.567))
         assertEquals("-7,25", formatAmountInput(-7.25))
+        assertEquals("100", formatAmountInput(100.0))
+    }
+
+    @Test
+    fun `ввод суммы оставляет цифры одну запятую и два знака после неё`() {
+        assertEquals("1234,5", sanitizeAmountInput("1 234,5 руб"))
+        assertEquals("12,34", sanitizeAmountInput("12,345"))
+        assertEquals("12,34", sanitizeAmountInput("12.3.4"))
+        assertEquals("12,39", sanitizeAmountInput("12,3,9"))
+        assertEquals("100", sanitizeAmountInput("1 00"))
+        assertEquals("", sanitizeAmountInput("abc"))
+        assertEquals("0", sanitizeAmountInput("0"))
+        assertEquals("12,", sanitizeAmountInput("12,"))
     }
 
     @Test
@@ -35,6 +48,7 @@ class FormattersTest {
         assertEquals("9 тыс₽", calendarAmount(9_001.0, "тыс", "млн"))
         assertEquals("99,9 тыс₽", calendarAmount(99_949.0, "тыс", "млн"))
         assertEquals("100 тыс₽", calendarAmount(99_950.0, "тыс", "млн"))
+        assertEquals("189 тыс₽", calendarAmount(189_000.0, "тыс", "млн"))
         assertEquals("999 тыс₽", calendarAmount(999_499.0, "тыс", "млн"))
         assertEquals("100 млн₽", calendarAmount(99_950_000.0, "тыс", "млн"))
         assertEquals("100 млн₽", calendarAmount(100_000_000.0, "тыс", "млн"))

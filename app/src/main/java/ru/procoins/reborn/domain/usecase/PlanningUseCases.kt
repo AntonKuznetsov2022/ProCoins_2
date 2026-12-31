@@ -81,7 +81,7 @@ class BuildBudgetsUseCase {
 }
 
 /**
- * Месячный обзор бюджета: итоги месяца, топ-3 лимитов и тревоги.
+ * Месячный обзор бюджета: итоги месяца, лимиты с выполнением свыше 75% и тревоги.
  *
  * Считает поверх [BuildBudgetsUseCase], чтобы не повторять формулы плана и факта. В месячный
  * бюджет входят только статьи с лимитом: статья без лимита не участвует в «Осталось» и не
@@ -163,13 +163,16 @@ class BuildBudgetMonthUseCase(
             spentPercent = percent(limit, spent),
             daysLeft = daysLeft,
             daily = daily,
+            // Сверху самый просроченный лимит: перерасход, затем процент выполнения
+            // по убыванию; при равенстве — больший факт и имя.
             topLimits = monthLimits
+                .filter { it.percent > LIMIT_SHOW_PERCENT }
                 .sortedWith(
-                    compareByDescending<BudgetLimit> { it.fact }
+                    compareByDescending<BudgetLimit> { it.overspent }
                         .thenByDescending { it.percent }
+                        .thenByDescending { it.fact }
                         .thenBy { it.name }
-                )
-                .take(TOP_LIMITS),
+                ),
             limitCount = monthLimits.size,
             alerts = alerts,
         )
@@ -197,7 +200,8 @@ class BuildBudgetMonthUseCase(
         if (limit > 0.0) (spent / limit * 100.0).roundToInt() else 0
 
     private companion object {
-        const val TOP_LIMITS = 3
+        /** В список на экране попадают категории, где бюджет выполнен строго свыше 75%. */
+        const val LIMIT_SHOW_PERCENT = 75
         const val NEAR_LIMIT_RATIO = 0.8
     }
 }

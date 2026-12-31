@@ -1,16 +1,22 @@
 package ru.procoins.reborn.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
@@ -52,6 +58,26 @@ data class TabChrome(
 
 /** Значение задаёт `MainScaffold`; вне вкладок null — детальные экраны живут без колокола. */
 val LocalTabChrome = compositionLocalOf<TabChrome?> { null }
+
+/**
+ * Прокручиваемая колонка формы: отступы каркаса, IME и шаг [R.dimen.space_sm] между блоками.
+ */
+@Composable
+fun AppFormColumn(
+    inner: PaddingValues,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(appContentPadding(inner, ignoreBottomWhenIme = true))
+            .imePadding()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_sm)),
+        content = content,
+    )
+}
 
 /**
  * Общий shell экрана: `TopAppBar` + snackbar + FAB + системные инсеты.

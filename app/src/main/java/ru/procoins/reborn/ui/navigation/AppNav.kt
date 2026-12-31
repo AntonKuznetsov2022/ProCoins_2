@@ -37,10 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -73,25 +70,35 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.combine
 import ru.procoins.reborn.R
 import ru.procoins.reborn.domain.model.AppLockSettings
+import ru.procoins.reborn.domain.model.CategoryKind
 import ru.procoins.reborn.domain.model.Session
 import ru.procoins.reborn.domain.model.TransactionKind
 import ru.procoins.reborn.ui.LocalContainer
+import ru.procoins.reborn.ui.components.AppFab
 import ru.procoins.reborn.ui.components.LoadingState
 import ru.procoins.reborn.ui.components.LocalSnackbarBottomPadding
 import ru.procoins.reborn.ui.components.LocalTabChrome
 import ru.procoins.reborn.ui.components.TabChrome
+import ru.procoins.reborn.ui.model.QuickAddAddKind
+import ru.procoins.reborn.ui.screens.accounts.AccountCreateScreen
+import ru.procoins.reborn.ui.screens.accounts.AccountEditScreen
 import ru.procoins.reborn.ui.screens.accounts.AccountsScreen
 import ru.procoins.reborn.ui.screens.analytics.AnalyticsScreen
 import ru.procoins.reborn.ui.screens.budget.BudgetScreen
 import ru.procoins.reborn.ui.screens.form.TransactionFormScreen
+import ru.procoins.reborn.ui.screens.investments.InvestmentsScreen
 import ru.procoins.reborn.ui.screens.lock.AppLockScreen
 import ru.procoins.reborn.ui.screens.login.LoginScreen
+import ru.procoins.reborn.ui.screens.register.RegisterScreen
 import ru.procoins.reborn.ui.screens.lock.PinSetupScreen
 import ru.procoins.reborn.ui.screens.notifications.NotificationsScreen
 import ru.procoins.reborn.ui.screens.planning.PlanningScreen
+import ru.procoins.reborn.ui.screens.quickadd.ACCOUNT_SAVED_KEY
+import ru.procoins.reborn.ui.screens.quickadd.CategoryCreateScreen
 import ru.procoins.reborn.ui.screens.quickadd.QuickAddScreen
 import ru.procoins.reborn.ui.screens.settings.SettingsScreen
 import ru.procoins.reborn.ui.screens.transactions.TRANSACTIONS_ACCOUNT_FILTER
@@ -112,8 +119,13 @@ object AppRoutes {
     const val ANALYTICS = "analytics"
     const val PLANNING = "planning"
     const val SETTINGS = "settings"
+    const val INVESTMENTS = "investments"
     const val NOTIFICATIONS = "notifications"
     const val PIN_SETUP = "pin_setup"
+
+    /** Экран входа и регистрации до появления сессии. */
+    const val LOGIN = "login"
+    const val REGISTER = "register"
 
     /** Единственная форма операции: расход, доход, перевод и правка существующей записи. */
     const val FORM = "form"
@@ -173,6 +185,24 @@ object AppRoutes {
     fun kindOf(raw: String?): TransactionKind? = raw?.let { value ->
         TransactionKind.entries.firstOrNull { it.name == value }
     }
+
+    /** Отдельный экран правки счёта: открывается карандашом из шторки счёта. */
+    const val ACCOUNT_EDIT = "account_edit"
+    internal const val ARG_ACCOUNT_ID = "accountId"
+    const val ACCOUNT_EDIT_PATTERN = "$ACCOUNT_EDIT/{$ARG_ACCOUNT_ID}"
+
+    fun accountEdit(accountId: String): String = "$ACCOUNT_EDIT/${encodeQueryValue(accountId)}"
+
+    fun accountIdOf(raw: String?): String? = raw?.takeIf { it.isNotBlank() }
+
+    /** Экраны добавления с доски быстрого ввода: статья расхода, статья дохода, счёт. */
+    const val NEW_EXPENSE = "new_expense"
+    const val NEW_INCOME = "new_income"
+    const val NEW_ACCOUNT = "new_account"
+
+    val accountEditArguments = listOf(
+        navArgument(ARG_ACCOUNT_ID) { type = NavType.StringType },
+    )
 
     val formArguments = listOf(
         navArgument(ARG_TRANSACTION_ID) {
@@ -280,7 +310,11 @@ private sealed interface SessionGate {
 /** Замок приложения: настройки читаются один раз при старте и обновляются из DataStore. */
 private sealed interface LockGate {
     data object Loading : LockGate
-    data class Ready(val settings: AppLockSettings, val unlocked: Boolean) : LockGate {
+    data class Ready(
+        val settings: AppLockSettings,
+        val unlocked: Boolean,
+        val setupRequested: Boolean,
+    ) : LockGate {
         val locked: Boolean get() = settings.hasPin && !unlocked
     }
 }
@@ -292,8 +326,12 @@ fun AppRoot(modifier: Modifier = Modifier) {
         container.sessionRepository.session.collect { value = SessionGate.Ready(it) }
     }
     val lock by produceState<LockGate>(initialValue = LockGate.Loading) {
-        combine(container.appLockRepository.settings, container.appLockSession.unlocked) { settings, unlocked ->
-            LockGate.Ready(settings, unlocked)
+        combine(
+            container.appLockRepository.settings,
+            container.appLockSession.unlocked,
+            container.appLockSession.setupRequested,
+        ) { settings, unlocked, setupRequested ->
+            LockGate.Ready(settings, unlocked, setupRequested)
         }.collect { value = it }
     }
 
@@ -302,16 +340,47 @@ fun AppRoot(modifier: Modifier = Modifier) {
             LoadingState(modifier)
 
         (gate as SessionGate.Ready).session == null ->
-            LoginScreen(onLoggedIn = {}, modifier = modifier)
+            AuthNavHost(modifier = modifier)
 
-        (lock as LockGate.Ready).locked ->
+        (lock as LockGate.Ready).locked && !(lock as LockGate.Ready).setupRequested ->
             AppLockScreen(modifier = modifier)
 
         else -> {
             val session = (gate as SessionGate.Ready).session
             MainScaffold(
                 avatarInitial = avatarInitial(session?.email.orEmpty()),
+                lockSetupRequested = (lock as LockGate.Ready).setupRequested,
                 modifier = modifier,
+            )
+        }
+    }
+}
+
+/** Гость: вход и регистрация — отдельный NavHost, пока сессии нет. */
+@Composable
+private fun AuthNavHost(modifier: Modifier = Modifier) {
+    val navController = rememberNavController()
+    NavHost(
+        navController = navController,
+        startDestination = AppRoutes.LOGIN,
+        modifier = modifier,
+        enterTransition = detailEnterTransition,
+        exitTransition = noExitTransition,
+        popEnterTransition = noEnterTransition,
+        popExitTransition = detailExitTransition,
+        predictivePopEnterTransition = noPredictivePopEnterTransition,
+        predictivePopExitTransition = detailPredictivePopExitTransition,
+    ) {
+        composable(AppRoutes.LOGIN) {
+            LoginScreen(
+                onLoggedIn = {},
+                onRegister = { navController.navigate(AppRoutes.REGISTER) },
+            )
+        }
+        composable(AppRoutes.REGISTER) {
+            RegisterScreen(
+                onBack = { navController.popBackStack() },
+                onRegistered = {},
             )
         }
     }
@@ -322,14 +391,30 @@ private fun avatarInitial(email: String): String =
     email.trim().substringBefore('@').firstOrNull()?.uppercaseChar()?.toString().orEmpty()
 
 @Composable
-private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
+private fun MainScaffold(
+    avatarInitial: String,
+    lockSetupRequested: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val container = LocalContainer.current
-    // Вход без замка: синхронизация стартует сразу, как только показан каркас. После
-    // разблокировки её уже запустил `PrepareAfterUnlockUseCase` — use case один на процесс.
-    LaunchedEffect(container) { container.syncOnEntry() }
+    LaunchedEffect(container) {
+        try {
+            container.warmMarketData()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Публичный кэш прогревается в фоне: ошибка не должна ронять каркас.
+        }
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
+    // После входа по email и паролю показываем создание кода поверх основного каркаса.
+    LaunchedEffect(lockSetupRequested, route) {
+        if (lockSetupRequested && route != null && route != AppRoutes.PIN_SETUP) {
+            navController.navigate(AppRoutes.PIN_SETUP)
+        }
+    }
     val tabChrome = remember(navController, avatarInitial) {
         TabChrome(
             avatarInitial = avatarInitial,
@@ -376,21 +461,17 @@ private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
                 // Форма открывается «поверх» вкладки: въезжает справа, а вкладка под ней стоит
                 // на месте. Раньше обе половины ехали одновременно — кадр transition'а считал
                 // и уходящий список операций, и собирающуюся форму.
-                enterTransition = { if (isOpeningDetail()) slideInFromRight() else EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
-                popExitTransition = {
-                    if (isClosingDetail()) slideOutToRight() else ExitTransition.None
-                },
-                predictivePopEnterTransition = { EnterTransition.None },
-                predictivePopExitTransition = {
-                    if (isClosingDetail()) slideOutToRight() else ExitTransition.None
-                },
+                enterTransition = detailEnterTransition,
+                exitTransition = noExitTransition,
+                popEnterTransition = noEnterTransition,
+                popExitTransition = detailExitTransition,
+                predictivePopEnterTransition = noPredictivePopEnterTransition,
+                predictivePopExitTransition = detailPredictivePopExitTransition,
             ) {
                 composable(AppRoutes.BUDGET) {
                     BudgetScreen()
                 }
-                composable(AppRoutes.QUICKADD) {
+                composable(AppRoutes.QUICKADD) { entry ->
                     QuickAddScreen(
                         // Жест быстрого ввода открывает существующую форму: вид, счёт и статья
                         // уже выбраны парой «источник → цель», пользователь вводит сумму.
@@ -414,6 +495,54 @@ private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
                                 entry.savedStateHandle[TRANSACTIONS_ACCOUNT_FILTER] = accountId
                             }
                         },
+                        onEditAccount = { accountId ->
+                            navController.navigate(AppRoutes.accountEdit(accountId))
+                        },
+                        onAdd = { kind ->
+                            navController.navigate(
+                                when (kind) {
+                                    QuickAddAddKind.Income -> AppRoutes.NEW_INCOME
+                                    QuickAddAddKind.Account -> AppRoutes.NEW_ACCOUNT
+                                    QuickAddAddKind.Expense -> AppRoutes.NEW_EXPENSE
+                                }
+                            )
+                        },
+                        savedStateHandle = entry.savedStateHandle,
+                    )
+                }
+                composable(
+                    route = AppRoutes.ACCOUNT_EDIT_PATTERN,
+                    arguments = AppRoutes.accountEditArguments,
+                ) { entry ->
+                    AccountEditScreen(
+                        accountId = AppRoutes.accountIdOf(
+                            entry.arguments?.getString(AppRoutes.ARG_ACCOUNT_ID)
+                        ).orEmpty(),
+                        onDone = { navController.popBackStack() },
+                        onSaved = {
+                            navController.previousBackStackEntry
+                                ?.savedStateHandle
+                                ?.set(ACCOUNT_SAVED_KEY, true)
+                            navController.popBackStack()
+                        },
+                    )
+                }
+                composable(AppRoutes.NEW_EXPENSE) {
+                    CategoryCreateScreen(
+                        kind = CategoryKind.Expense,
+                        onDone = { navController.popBackStack() },
+                    )
+                }
+                composable(AppRoutes.NEW_INCOME) {
+                    CategoryCreateScreen(
+                        kind = CategoryKind.Income,
+                        onDone = { navController.popBackStack() },
+                    )
+                }
+                composable(AppRoutes.NEW_ACCOUNT) {
+                    AccountCreateScreen(
+                        onDone = { navController.popBackStack() },
+                        onSaved = { navController.popBackStack() },
                     )
                 }
                 composable(AppRoutes.TRANSACTIONS) { entry ->
@@ -436,7 +565,11 @@ private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
                     SettingsScreen(
                         onSetupPin = { navController.navigate(AppRoutes.PIN_SETUP) },
                         onBack = { navController.popBackStack() },
+                        onInvestments = { navController.navigate(AppRoutes.INVESTMENTS) },
                     )
+                }
+                composable(AppRoutes.INVESTMENTS) {
+                    InvestmentsScreen(onBack = { navController.popBackStack() })
                 }
                 composable(AppRoutes.NOTIFICATIONS) {
                     NotificationsScreen(
@@ -444,9 +577,22 @@ private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
                     )
                 }
                 composable(AppRoutes.PIN_SETUP) {
+                    val skip: (() -> Unit)? = if (lockSetupRequested) {
+                        {
+                            container.appLockSession.finishSetup()
+                            container.unlockSession()
+                            navController.popBackStack()
+                        }
+                    } else {
+                        null
+                    }
                     PinSetupScreen(
                         onCancel = { navController.popBackStack() },
-                        onSaved = { navController.popBackStack() },
+                        onSaved = {
+                            if (lockSetupRequested) container.appLockSession.finishSetup()
+                            navController.popBackStack()
+                        },
+                        onSkip = skip,
                     )
                 }
                 composable(
@@ -487,14 +633,13 @@ private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
                         .padding(bottom = dimensionResource(R.dimen.space_md)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Шесть вкладок плюс FAB в обычном формате занимают 388dp (#253). На 360dp
-                    // берём компактные FAB 56 и padding 4 (пара = 360dp), а на ещё более узких —
-                    // горизонтальный скролл, чтобы тач-цели 48dp не сжимались.
+                    // Шесть вкладок плюс Expressive FAB 80 в обычном формате занимают 404dp.
+                    // На 360dp берём компактные FAB 56 и padding 4 (пара = 360dp), а на ещё более
+                    // узких — горизонтальный скролл, чтобы тач-цели 48dp не сжимались.
                     val compact = maxWidth < dimensionResource(R.dimen.floating_bar_pair_width)
                     val narrow = maxWidth < dimensionResource(R.dimen.floating_bar_compact_width)
                     val scrollState = rememberScrollState()
                     val floatingShape = RoundedCornerShape(dimensionResource(R.dimen.floating_toolbar_corner))
-                    val fabShape = RoundedCornerShape(dimensionResource(R.dimen.floating_corner))
                     val shadowColor = MaterialTheme.colorScheme.scrim
                     // Светлая тема: белая таблетка `surfaceContainerLowest` с контуром
                     // `outlineVariant` — как на макете нового appbar. В тёмной `surfaceContainerLowest`
@@ -565,25 +710,11 @@ private fun MainScaffold(avatarInitial: String, modifier: Modifier = Modifier) {
                         }
                         // Кнопка есть на каждой вкладке: добавление операции доступно отовсюду,
                         // а центрируется вся пара «таблетка + FAB» целиком.
-                        FloatingActionButton(
+                        AppFab(
                             onClick = { navController.navigate(AppRoutes.form()) },
-                            modifier = Modifier.size(
-                                dimensionResource(
-                                    if (compact) R.dimen.floating_fab_size_compact else R.dimen.floating_fab_size
-                                )
-                            ),
-                            shape = fabShape,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.action_add_transaction),
-                                modifier = Modifier.size(
-                                    dimensionResource(
-                                        if (compact) R.dimen.floating_fab_icon_size_compact else R.dimen.floating_fab_icon_size
-                                    )
-                                ),
-                            )
-                        }
+                            contentDescription = stringResource(R.string.action_add_transaction),
+                            compact = compact,
+                        )
                     }
                 }
             }
@@ -621,7 +752,18 @@ private val TAB_ROUTES = TABS.map { it.route }.toSet()
 
 /** Экраны, которые открываются «поверх» вкладки и закрываются назад: форма операции, создание кода. */
 private val DETAIL_ROUTES =
-    setOf(AppRoutes.FORM_PATTERN, AppRoutes.PIN_SETUP, AppRoutes.SETTINGS, AppRoutes.NOTIFICATIONS)
+    setOf(
+        AppRoutes.FORM_PATTERN,
+        AppRoutes.ACCOUNT_EDIT_PATTERN,
+        AppRoutes.NEW_EXPENSE,
+        AppRoutes.NEW_INCOME,
+        AppRoutes.NEW_ACCOUNT,
+        AppRoutes.PIN_SETUP,
+        AppRoutes.SETTINGS,
+        AppRoutes.INVESTMENTS,
+        AppRoutes.NOTIFICATIONS,
+        AppRoutes.REGISTER,
+    )
 
 private val slideSpec get() = tween<IntOffset>(SLIDE_MILLIS, easing = FastOutSlowInEasing)
 
@@ -630,6 +772,30 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isOpeningDetail():
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isClosingDetail(): Boolean =
     initialState.destination.route in DETAIL_ROUTES
+
+private val detailEnterTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition =
+    { if (isOpeningDetail()) slideInFromRight() else EnterTransition.None }
+
+private val noEnterTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition =
+    { EnterTransition.None }
+
+private val detailExitTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition =
+    { if (isClosingDetail()) slideOutToRight() else ExitTransition.None }
+
+private val noExitTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition =
+    { ExitTransition.None }
+
+private val noPredictivePopEnterTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition =
+    { EnterTransition.None }
+
+private val detailPredictivePopExitTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition =
+    { if (isClosingDetail()) slideOutToRight() else ExitTransition.None }
 
 /** Форма открывается «поверх» вкладки: въезжает справа, вкладка под ней остаётся на месте. */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.slideInFromRight(): EnterTransition =

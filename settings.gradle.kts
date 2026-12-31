@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ProCoinsReborn"
+rootProject.name = "GoPinkMoney"
 include(":app")
 include(":baselineprofile")

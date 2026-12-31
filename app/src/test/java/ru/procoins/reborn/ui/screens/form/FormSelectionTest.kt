@@ -196,6 +196,67 @@ class FormSelectionTest {
         assertEquals("e1", selection.categoryId)
     }
     @Test
+    fun `new expense uses default account when it is set`() {
+        val selection = resolveFormSelection(
+            kind = TransactionKind.Expense,
+            originalKind = TransactionKind.Expense,
+            transaction = null,
+            accounts = accounts,
+            categories = expenseCategories,
+            destinations = accounts,
+            defaultAccountId = "a2",
+        )
+
+        assertEquals("a2", selection.accountId)
+    }
+
+    @Test
+    fun `new income puts default account into destination`() {
+        val selection = resolveFormSelection(
+            kind = TransactionKind.Income,
+            originalKind = TransactionKind.Expense,
+            transaction = null,
+            accounts = accounts,
+            categories = incomeCategories,
+            destinations = accounts,
+            defaultAccountId = "a2",
+        )
+
+        assertEquals("a2", selection.destinationId)
+    }
+
+    @Test
+    fun `invalid default account falls back to first account`() {
+        val selection = resolveFormSelection(
+            kind = TransactionKind.Expense,
+            originalKind = TransactionKind.Expense,
+            transaction = null,
+            accounts = accounts,
+            categories = expenseCategories,
+            destinations = accounts,
+            defaultAccountId = "gone",
+        )
+
+        assertEquals("a1", selection.accountId)
+    }
+
+    @Test
+    fun `edit keeps original account instead of default`() {
+        val original = Fixtures.tx(id = "t1", categoryId = "e2", accountId = "a2", amount = 100.0)
+        val selection = resolveFormSelection(
+            kind = TransactionKind.Expense,
+            originalKind = TransactionKind.Expense,
+            transaction = original,
+            accounts = accounts,
+            categories = expenseCategories,
+            destinations = accounts,
+            defaultAccountId = "a1",
+        )
+
+        assertEquals("a2", selection.accountId)
+    }
+
+    @Test
     fun transferWithoutSecondAccountKeepsDestinationEmpty() {
         val only = listOf(Fixtures.account("a1", "Наличные"))
         assertEquals("", defaultDestination(TransactionKind.Transfer, only, "a1"))

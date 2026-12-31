@@ -1,0 +1,32 @@
+// expect: confirm-dialog-clone
+package ru.procoins.reborn.ui.screens
+
+@Composable
+fun HandRolledDelete(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_title)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.action_delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+fun AccountPicker(accounts: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { accounts.forEach { TextButton(onClick = { onPick(it) }) { Text(it) } } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+fun LegalDelete(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AppConfirmDialog(
+        title = stringResource(R.string.delete_title),
+        message = stringResource(R.string.delete_message),
+        confirmLabel = stringResource(R.string.action_delete),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}

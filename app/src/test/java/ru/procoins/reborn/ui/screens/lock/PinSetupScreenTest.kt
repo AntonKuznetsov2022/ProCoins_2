@@ -24,12 +24,14 @@ class PinSetupScreenTest : ComposeTestBase() {
         state: PinSetupUiState,
         events: MutableList<PinSetupUiEvent> = mutableListOf(),
         cancels: IntArray = IntArray(1),
+        onSkip: (() -> Unit)? = null,
     ) {
         setContent {
             PinSetupContent(
                 state = state,
                 onEvent = { events += it },
                 onCancel = { cancels[0]++ },
+                onSkip = onSkip,
             )
         }
     }
@@ -48,10 +50,9 @@ class PinSetupScreenTest : ComposeTestBase() {
     )
 
     @Test
-    fun createStepShowsTitleHintAndKeypad() {
+    fun createStepShowsTitleAndKeypad() {
         content(state())
         compose.onNodeWithText(text(R.string.pin_setup_title_create)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.pin_setup_hint_create)).assertIsDisplayed()
         compose.onNodeWithTag("pin_setup_key_1").assertIsDisplayed()
         compose.onNodeWithTag("pin_setup_dots").assertExists()
         compose.onNodeWithContentDescription(text(R.string.action_back)).assertIsDisplayed()
@@ -85,7 +86,6 @@ class PinSetupScreenTest : ComposeTestBase() {
             cancels,
         )
         compose.onNodeWithText(text(R.string.pin_setup_title_confirm)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.pin_setup_hint_confirm)).assertIsDisplayed()
         compose.onNodeWithTag("pin_setup_action_edit").performClick()
         assertEquals(PinSetupUiEvent.EditCode, events.last())
         compose.onNodeWithTag("pin_setup_action_back").performClick()
@@ -115,6 +115,26 @@ class PinSetupScreenTest : ComposeTestBase() {
     fun emptyErrorLeavesNoEmptyTextForScreenReaders() {
         content(state())
         compose.onNodeWithTag("pin_setup_error").assertDoesNotExist()
+    }
+
+    @Test
+    fun afterLoginSkipReplacesBack() {
+        var skips = 0
+        content(state(), onSkip = { skips++ })
+
+        compose.onNodeWithTag("pin_setup_action_skip").assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
+        compose.onNodeWithTag("pin_setup_action_back").assertDoesNotExist()
+        compose.onNodeWithTag("pin_setup_action_skip").performClick()
+
+        assertEquals(1, skips)
+    }
+
+    @Test
+    fun skipIsDisabledWhileCodeIsSaving() {
+        content(state(step = PinSetupStep.Confirm, saving = true), onSkip = {})
+
+        compose.onNodeWithTag("pin_setup_action_skip").assertIsNotEnabled()
     }
 
 }

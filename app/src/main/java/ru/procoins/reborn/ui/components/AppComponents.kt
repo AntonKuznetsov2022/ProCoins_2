@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -206,21 +207,19 @@ private const val ICON_TINT_TO_CONTENT = 0.35f
 private const val AVATAR_TINT_ALPHA = 0.16f
 
 /**
- * Метки операции одной строкой: их выбрали один раз в форме, а стоят они на каждой позиции
- * покупки, поэтому список обязан показать их у каждой строки.
+ * Метки операции: их выбрали один раз в форме, а стоят они на каждой позиции покупки,
+ * поэтому список и шторка показывают их у каждой строки чипами M3.
  */
-/** Метки операции строкой `#тег, #тег`: одна строка с усечением, общая для списка и шторки. */
 @Composable
 fun TagsLine(tags: List<String>) {
     if (tags.isEmpty()) return
-    Text(
-        text = tags.joinToString(TAG_SEPARATOR) { "#$it" },
-        style = AppType.supporting,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_sm)),
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_xs)),
         modifier = Modifier.testTag("transaction_tags"),
-    )
+    ) {
+        tags.forEach { tag -> AppTagChip("#$tag") }
+    }
 }
 
 /** Цвет категории приходит с сервера строкой: "#RRGGBB", "0xAARRGGBB" или числом. */
@@ -381,9 +380,6 @@ fun SplitTransactionRow(
         )
     }
 }
-
-/** Разделитель меток в строке операции. */
-private const val TAG_SEPARATOR = " · "
 
 @Composable
 private fun rowColor(row: TransactionRowUi): Color = when (row.kind) {

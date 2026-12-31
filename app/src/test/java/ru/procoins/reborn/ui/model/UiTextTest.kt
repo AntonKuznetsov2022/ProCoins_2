@@ -21,6 +21,7 @@ class UiTextTest {
         assertEquals(UiText.Res(R.string.error_server), AppError.Server("пятьсот").toUiText())
         assertEquals(UiText.Res(R.string.error_malformed), AppError.MalformedResponse("мусор").toUiText())
         assertEquals(UiText.Res(R.string.error_receipt_not_found), AppError.NotFound.toUiText())
+        assertEquals(UiText.Res(R.string.error_conflict), AppError.Conflict.toUiText())
         assertEquals(UiText.Res(R.string.error_unexpected), AppError.Unexpected("сбой").toUiText())
     }
 

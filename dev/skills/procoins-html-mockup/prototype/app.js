@@ -1,6 +1,6 @@
 /* ============================================================
-   ProCoins 2 — HTML-макет 1:1 с приложением (кликабельный прототип)
-   Источник истины: код приложения ProCoins_2 (Theme.kt, Type.kt,
+   GoPinkMoney — HTML-макет 1:1 с приложением (кликабельный прототип)
+   Источник истины: код приложения GoPinkMoney (Theme.kt, Type.kt,
    dimens.xml, strings.xml, экраны и компоненты Compose) и рендеры
    @Preview от 16.12.2026. Прототип отдельный: приложение не меняется.
    ============================================================ */
@@ -24,19 +24,25 @@ function svg(set, name, cls) {
 function icon(name) { return svg('filled', name); }
 function oicon(name) { return svg('outlined', name); }
 
-/* ---------- Спрайт иконок ProCoins (procoins_icons.webp) ---------- */
-var SPRITE_COUNTS = [20, 29, 19, 9, 20, 9, 11, 14, 19, 12, 9, 5, 9, 8, 5, 5];
-var SPRITE_OFFSETS = (function () { var a = [], r = 0; SPRITE_COUNTS.forEach(function (c) { a.push(r); r += c; }); return a; })();
-function sprite(token) {
-  var clean = String(token || '').trim().toLowerCase();
-  if (clean.length < 2) return '';
-  var li = clean.charCodeAt(0) - 97;
-  if (li < 0 || li >= SPRITE_COUNTS.length) return '';
-  var num = parseInt(clean.slice(1), 10);
-  if (!(num >= 1 && num <= SPRITE_COUNTS[li])) return '';
-  var idx = SPRITE_OFFSETS[li] + num - 1;
-  var col = idx % 16, row = Math.floor(idx / 16);
-  return '<span class="spr" style="--c:' + col + ';--r:' + row + '" aria-hidden="true"></span>';
+/* ---------- Справочник tb_icon (gopinkmoney.ru) ---------- */
+var TB_ICONS = window.GOPINK_ICONS || [];
+var TB_ICON_BY_ID = {};
+TB_ICONS.forEach(function (ic) { TB_ICON_BY_ID[ic.id] = ic; });
+function tbIcon(id) { return TB_ICON_BY_ID[id] || null; }
+function tbScopeIcons(scope) {
+  return TB_ICONS.filter(function (ic) { return ic.active && ic.scopes.indexOf(scope) >= 0; })
+    .sort(function (a, b) { return (a.position || 0) - (b.position || 0); });
+}
+function tbAccountIcons() { return tbScopeIcons('account'); }
+/* ICON_NAME tb_icon («ShoppingCart») → ключ Material-иконки прототипа («shopping_cart»). */
+function tbIconNameKey(name) {
+  return String(name || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toLowerCase();
+}
+function tbIconHtml(ic) {
+  if (ic && ic.logo) return '<img class="tb-logo" src="assets/bank-logos/' + encodeURIComponent(ic.logo) + '" alt="">';
+  if (ic) return oicon(tbIconNameKey(ic.iconName));
+  return oicon('credit_card');
 }
 
 /* ---------- Суммы: Money.kt ---------- */
@@ -74,7 +80,21 @@ function signedAmount(amount, kind, currency) {
 }
 function signedTotal(value) { return value > 0 ? '+' + fmtMoney(value) : fmtMoney(value); }
 function formatAmountInput(value) {
-  return Number(value).toFixed(2).replace('.', ',');
+  var s = Number(value).toFixed(2).replace(/\.?0+$/, '');
+  return s.replace('.', ',');
+}
+function sanitizeAmountInput(raw) {
+  var out = '', sep = false, decimals = 0;
+  String(raw || '').split('').forEach(function (ch) {
+    if (ch >= '0' && ch <= '9') {
+      if (!sep) out += ch;
+      else if (decimals < 2) { out += ch; decimals++; }
+    } else if ((ch === ',' || ch === '.') && !sep) {
+      out += ',';
+      sep = true;
+    }
+  });
+  return out;
 }
 function parseAmountInput(input) {
   if (input == null) return null;
@@ -141,15 +161,38 @@ var FALLBACK_PALETTE = ['#4ADE80', '#60A5FA', '#F472B6', '#FBBF24', '#A78BFA', '
 function fallbackColor(i) { return FALLBACK_PALETTE[((i % 8) + 8) % 8]; }
 
 /* ---------- Данные экранов (мок-данные прототипа) ---------- */
+/* #304: цвет с сервера больше не приходит — персональных цветов у счетов нет.
+   icon — id записи tb_icon; если LOGO пуст, рисуется Icons.Outlined по ICON_NAME. */
 var ACCOUNTS = [
-  { id: 'a1', name: 'Карта', color: '#60A5FA', icon: 'b12', balance: 45000, currency: 'RUB', inBalance: true },
-  { id: 'a2', name: 'Наличные', color: '#22D3EE', icon: 'b4', balance: 3500, currency: 'RUB', inBalance: true },
-  { id: 'a3', name: 'Накопительный', color: '#4ADE80', icon: 'b2', balance: 120000, currency: 'RUB', inBalance: true },
-  { id: 'a4', name: 'Вклад', color: '#A78BFA', icon: 'h8', balance: 80000, currency: 'RUB', inBalance: true },
-  { id: 'a5', name: 'Брокерский', color: '#FBBF24', icon: 'b10', balance: 15000, currency: 'RUB', inBalance: true },
-  { id: 'a6', name: 'Кредитка', color: '#F472B6', icon: 'b8', balance: -45000, currency: 'RUB', inBalance: true }
+  { id: 'a1', name: 'Карта', icon: 'mybkb6nb0acrz8d', kind: 'card', balance: 45000, currency: 'RUB', inBalance: true, showInReport: true },
+  { id: 'a2', name: 'Наличные', icon: 'lgqfco92hsh1rly', kind: 'cash', balance: 3500, currency: 'RUB', inBalance: true, showInReport: true },
+  { id: 'a3', name: 'Накопительный', icon: 'oaly4r33fla1y07', kind: 'saving', balance: 120000, currency: 'RUB', inBalance: true, showInReport: true },
+  { id: 'a4', name: 'Вклад', icon: 'pzqhoc2pkw4n7ue', kind: 'bank', balance: 80000, currency: 'RUB', inBalance: true, showInReport: true },
+  { id: 'a5', name: 'Брокерский', icon: 't8seeibu82ooi3g', kind: 'broker', balance: 15000, currency: 'RUB', inBalance: true, showInReport: true },
+  { id: 'a6', name: 'Кредитка', icon: 'y9xdf5ae1tc1gwx', kind: 'credit', balance: -45000, currency: 'RUB', inBalance: true, showInReport: true }
 ];
-var CURRENCY_RATES = { RUB: 1, USD: 90, EUR: 100 };
+/* Тип счёта tb_account.KIND — те же коды, что в AccountType (приложение). */
+var ACCOUNT_KINDS = [
+  ['cash', 'Наличные'],
+  ['card', 'Карта'],
+  ['bank', 'Банковский счёт'],
+  ['broker', 'Брокерский счёт'],
+  ['saving', 'Накопительный счёт'],
+  ['credit', 'Кредитный счёт'],
+  ['asset', 'Имущество'],
+  ['other', 'Другое']
+];
+function accountKindLabel(kind) {
+  var found = ACCOUNT_KINDS.filter(function (x) { return x[0] === kind; })[0];
+  return found ? found[1] : 'Другое';
+}
+var ACCOUNT_KIND_ICONS = {
+  cash: 'payments', card: 'credit_card', bank: 'account_balance', broker: 'show_chart',
+  saving: 'savings', credit: 'request_quote', asset: 'home', other: 'more_horiz'
+};
+function accountKindIcon(kind) { return oicon(ACCOUNT_KIND_ICONS[kind] || 'more_horiz'); }
+/* Курсы для пересчёта в формах — из tb_exchangerate (gopinkmoney.ru), не из procoins. */
+var CURRENCY_RATES = { RUB: 1, USD: 82.0458, EUR: 87.6085 };
 var INCOMES = [
   { id: 'i1', name: 'Зарплата', color: '#22D3EE', icon: 'payments', amount: 120000 },
   { id: 'i2', name: 'Премия', color: '#60A5FA', icon: 'payments', amount: 15000 },
@@ -299,6 +342,71 @@ var BUDGET = {
   }
 };
 
+
+/* ---------- Инвестиции (задача #275): публичные данные gopinkmoney.ru, демо-срез ---------- */
+var INVEST_RATES = [['AED',22.3406],['AMD',0.229698],['AUD',53.4857],['AZN',48.2622],['BDT',0.655827],['BHD',218.1598],['BOB',7.02447],['BRL',14.5047],['BYN',27.2858],['CAD',57.0674],['CHF',94.8178],['CNY',12.2587],['CUP',3.41858],['CZK',3.58044],['DKK',11.7193],['DZD',0.586242],['EGP',1.52171],['ETB',0.507595],['EUR',87.6085],['GBP',104.5017],['GEL',31.7478],['HKD',10.4664],['HUF',0.238887],['IDR',0.004449],['INR',0.883818],['IRR',0.00004],['JPY',0.50705],['KGS',0.938202],['KRW',0.061311],['KZT',0.177719],['MDL',4.36391],['MMK',0.039069],['MNT',0.022617],['NGN',0.058607],['NOK',8.24548],['NZD',44.1324],['OMR',213.3831],['PLN',19.7501],['QAR',22.5401],['RON',16.3892],['RSD',0.744368],['RUB',1],['SAR',21.8789],['SEK',7.80581],['SGD',63.1607],['THB',2.41226],['TJS',8.86397],['TMT',23.4417],['TRY',1.59481],['UAH',1.82384],['USD',82.0458],['UZS',0.0068],['VND',0.003191],['XDR',108.9199],['ZAR',4.62157]];
+var INVEST_RATES_UPDATED = '12.12.2026 06:10';
+var INVEST_QUOTES_UPDATED = '12.12.2026 14:30';
+var INVEST_QUOTES = {
+  SBER: { value: 277.98, change: 3.2, changePct: 1.1646, last: 277.98, marketprice: 276.3, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  GAZP: { value: 92.7, change: 1.27, changePct: 1.389, last: 92.7, marketprice: 91.74, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  LKOH: { value: 5298, change: 61.5, changePct: 1.1744, last: 5298, marketprice: 5240, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  YDEX: { value: 3243.5, change: 71.5, changePct: 2.2541, last: 3243.5, marketprice: 3205.5, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  OZON: { value: 3389, change: 48, changePct: 1.4367, last: 3389, marketprice: 3355.5, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  T: { value: 274.24, change: 3.18, changePct: 1.1732, last: 274.24, marketprice: 271.48, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  MTSS: { value: 169.35, change: 0.55, changePct: 0.3258, last: 169.35, marketprice: 168.8, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  AFLT: { value: 32.53, change: 0.9, changePct: 2.8454, last: 32.53, marketprice: 31.64, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  AIIQ: { value: 10.293, change: 0.163, changePct: 1.6091, last: 10.293, marketprice: 10.211, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  AKAI: { value: 98.42, change: 0.96, changePct: 0.985, last: 98.42, marketprice: 97.3, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  AKBC: { value: 86.8, change: 1.2, changePct: 1.4019, last: 86.8, marketprice: 86, accruedint: 0, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  RU000A10DQA8: { value: 92.953, change: 0.104, changePct: 0.112, last: 92.953, marketprice: 92.804, accruedint: 446.707028, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  RU000A10DQB6: { value: 97.91, change: -0.34, changePct: -0.3461, last: 97.91, marketprice: 98.207, accruedint: 2357.715771, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  RU000A10FAK6: { value: 92.4, change: -0.3, changePct: -0.3236, last: 92.4, marketprice: 92.803, accruedint: 667.976563, currentvalue: 0, lastchangeprc: 0, lastchange: 0 },
+  EPSI: { value: 1216.94, change: -4.18, changePct: -0.34, last: 0, marketprice: 0, accruedint: 0, currentvalue: 1216.94, lastchangeprc: -0.34, lastchange: -4.18 },
+  ESGI: { value: 673.88, change: -0.84, changePct: -0.12, last: 0, marketprice: 0, accruedint: 0, currentvalue: 673.88, lastchangeprc: -0.12, lastchange: -0.84 },
+  IMOEX: { value: 2206.22, change: 24.45, changePct: 1.12, last: 0, marketprice: 0, accruedint: 0, currentvalue: 2206.22, lastchangeprc: 1.12, lastchange: 24.45 }
+};
+var INVEST_SECURITIES = [
+  { secid: 'SBER', shortname: 'Сбербанк России ПАО ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'GAZP', shortname: '"Газпром" (ПАО) ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'LKOH', shortname: 'НК ЛУКОЙЛ (ПАО) - ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'YDEX', shortname: 'Яндекс ПАО ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'OZON', shortname: 'МКПАО Озон', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'T', shortname: 'Т-Технологии ПАО ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'MTSS', shortname: 'Мобильные ТелеСистемы ПАО ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'AFLT', shortname: 'Аэрофлот-росс.авиалин(ПАО)ао', type: 'stock', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'AIIQ', shortname: 'БПИФ Первая ИИнтеллект', type: 'fund', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'AKAI', shortname: 'БПИФ Антиинфляционный', type: 'fund', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'AKBC', shortname: 'БПИФ Альфа Индекс голуб фишек', type: 'fund', board: 'TQBR', bondType: '', faceUnit: '' },
+  { secid: 'RU000A10DQA8', shortname: 'ОФЗ-ПД 12156121V 01/06/33', type: 'bond', board: 'TQOB', bondType: 'ОФЗ', faceUnit: 'CNY' },
+  { secid: 'RU000A10DQB6', shortname: 'ОФЗ-ПД 12156120V 28/02/29', type: 'bond', board: 'TQOB', bondType: 'ОФЗ', faceUnit: 'CNY' },
+  { secid: 'RU000A10FAK6', shortname: 'ОФЗ-ПД 12156124V 21/05/36', type: 'bond', board: 'TQOB', bondType: 'ОФЗ', faceUnit: 'CNY' },
+  { secid: 'EPSI', shortname: 'Субиндекс акций', type: 'index', board: 'SBER_INDICES', bondType: '', faceUnit: '' },
+  { secid: 'ESGI', shortname: 'Индекс МосБиржи Рейтинги УР', type: 'index', board: 'SBER_INDICES', bondType: '', faceUnit: '' },
+  { secid: 'IMOEX', shortname: 'Индекс МосБиржи', type: 'index', board: 'SBER_INDICES', bondType: '', faceUnit: '' }
+];
+var INVEST_TYPE_LABELS = { stock: 'Акция', fund: 'Фонд', bond: 'Облигация', index: 'Индекс' };
+var INVEST_FILTERS = [
+  { key: 'all', label: 'Все' }, { key: 'stock', label: 'Акции' }, { key: 'fund', label: 'Фонды' },
+  { key: 'bond', label: 'Облигации' }, { key: 'index', label: 'Индексы' }
+];
+var INVEST_OP_TYPES = [
+  { key: 'buy', label: 'Покупка', icon: 'trending_up', flow: 'exp' },
+  { key: 'sell', label: 'Продажа', icon: 'sell', flow: 'inc' },
+  { key: 'dividend', label: 'Дивиденд', icon: 'payments', flow: 'inc' },
+  { key: 'fee', label: 'Комиссия', icon: 'receipt', flow: 'exp' }
+];
+var INVEST_DEMO_OPS = [
+  { id: 'io1', type: 'buy', secid: 'SBER', account: 'Брокерский', qty: 10, price: 270, value: 2700, date: '2026-12-12', time: '14:30', status: 1 },
+  { id: 'io2', type: 'dividend', secid: 'SBER', account: 'Брокерский', qty: 0, price: 0, value: 536.2, date: '2026-12-10', time: '10:00', status: 1 },
+  { id: 'io3', type: 'buy', secid: 'RU000A10DQA8', account: 'Брокерский', qty: 5, price: 93, value: 465, date: '2026-12-05', time: '12:15', status: 1 },
+  { id: 'io4', type: 'fee', secid: 'SBER', account: 'Брокерский', qty: 0, price: 0, value: 0.99, date: '2026-12-05', time: '12:15', status: 1 },
+  { id: 'io5', type: 'sell', secid: 'GAZP', account: 'Брокерский', qty: 20, price: 91.5, value: 1830, date: '2026-12-01', time: '16:40', status: 1 }
+];
+function cloneInvestOps(items) {
+  return (items || []).map(function (op) { return Object.assign({}, op); });
+}
+
 /* ---------- Состояние прототипа ---------- */
 var state = {
   themeMode: 'system',
@@ -308,21 +416,30 @@ var state = {
   settingsReturnTab: 'quickadd',
   notificationsReturnTab: 'quickadd',
   budgetMonth: '2026-12',
-  qaSelectedAccount: null,
   qaSheetAccount: null,
-  qaAccountEditing: false,
+  qaDefaultAccount: 'a1',
   qaDraft: null,
+  qaNewCategory: null,
+  emptyBoard: { accounts: [], incomes: [], cells: [] },
   tx: { month: '2026-12', view: 'list', filter: 'all', query: '', accountFilter: null, selectedDate: null, sheetRowId: null, dayDate: null },
   an: { period: 'half', custom: null },
-  set: { appLock: true, biometric: true, autoSync: true, busy: false, lastSync: '24.10.2025 14:00', email: 'user@example.com', ops: 128, quotaUsed: 3, quotaLimit: 15 },
+  set: { appLock: true, biometric: true, busy: false, lastSync: '24.10.2025 14:00', email: 'user@example.com', ops: 128, quotaUsed: 3, quotaLimit: 15 },
+  invest: {
+    tab: 'securities',
+    query: '',
+    type: 'all',
+    securityId: null,
+    ops: cloneInvestOps(INVEST_DEMO_OPS),
+    form: null
+  },
   form: null,
-  login: { email: 'demo@procoins.ru', password: 'secret', error: 'Не удалось войти. Проверьте email и пароль.', showPwd: false, loading: false },
-  lock: { entered: '', error: '', attemptsLeft: 5, unlocking: false, merging: false },
+  login: { email: 'demo@gopinkmoney.ru', password: 'secret', error: 'Не удалось войти. Проверьте email и пароль.', showPwd: false, loading: false },
+  register: { email: '', password: '', passwordConfirm: '', name: '', showPwd: false, showPwd2: false, emailTouched: false, passwordTouched: false, confirmTouched: false, submitted: false, loading: false },
+  lock: { entered: '', error: '', attemptsLeft: 5, unlocking: false, stage: '', rejected: false },
   pin: null,
   sheet: null,
   sheetOpen: false,
   dialog: null,
-  menu: null,
   datePicker: null,
   snackTimer: null
 };
@@ -336,12 +453,24 @@ var PANEL_NAV = [
   { key: 'analytics', label: 'Аналитика' },
   { key: 'planning', label: 'Планы' },
   { key: 'settings', label: 'Настройки (аватар)' },
+  { key: 'invest-securities', label: 'Инвестиции · бумаги' },
+  { key: 'invest-stock', label: 'Бумага · акция (SBER)' },
+  { key: 'invest-bond', label: 'Бумага · облигация (ОФЗ)' },
+  { key: 'invest-rates', label: 'Инвестиции · курсы' },
+  { key: 'invest-ops', label: 'Инвестиции · операции' },
+  { key: 'invest-form', label: 'Инвестиции · форма' },
   { key: 'notifications', label: 'Уведомления (пусто)' },
   { key: 'form', label: 'Форма операции' },
   { key: 'login', label: 'Вход' },
+  { key: 'register', label: 'Регистрация' },
+  { key: 'pinsetup-after-login', label: 'Создание кода после входа' },
   { key: 'lock', label: 'Замок' },
   { key: 'pinsetup', label: 'Создание кода' },
-  { key: 'account-sheet', label: 'Шторка счёта (Карта)' }
+  { key: 'account-sheet', label: 'Шторка счёта (Карта)' },
+  { key: 'account-edit', label: 'Правка счёта (экран)' },
+  { key: 'new-account', label: 'Новый счёт (экран)' },
+  { key: 'new-category-expense', label: 'Новый расход (экран)' },
+  { key: 'new-category-income', label: 'Новое поступление (экран)' }
 ];
 
 /* ---------- Оболочка: тема, панель, вкладки, экраны ---------- */
@@ -355,11 +484,22 @@ function applyTheme() {
 function syncPanelActive() {
   var active = state.screen;
   if (active === 'form') active = 'form';
-  else if (active === 'pinsetup') active = 'pinsetup';
+  else if (active === 'pinsetup') active = state.pinSkip ? 'pinsetup-after-login' : 'pinsetup';
   else if (active === 'login') active = 'login';
+  else if (active === 'register') active = 'register';
   else if (active === 'lock') active = 'lock';
   else if (active === 'transactions') active = state.tx.view === 'calendar' ? 'transactions-calendar' : 'transactions';
   else if (active === 'quickadd' && state.sheetOpen && state.sheet && state.sheet.type === 'account') active = 'account-sheet';
+  else if (active === 'new-category') active = state.qaNewCategory && state.qaNewCategory.kind === 'income' ? 'new-category-income' : 'new-category-expense';
+  else if (active === 'investments') {
+    if (state.sheetOpen && state.sheet && state.sheet.type === 'security') {
+      var invSheetSec = investFindSecurity(state.invest.securityId);
+      active = invSheetSec && invSheetSec.type === 'bond' ? 'invest-bond' : 'invest-stock';
+    } else {
+      active = state.invest.tab === 'rates' ? 'invest-rates' : (state.invest.tab === 'operations' ? 'invest-ops' : 'invest-securities');
+    }
+  }
+  else if (active === 'invest-form') active = 'invest-form';
   $$('#panel-nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.panel === active); });
   $$('#variant-row button').forEach(function (b) { b.classList.toggle('on', b.dataset.variant === state.variant); });
 }
@@ -390,12 +530,12 @@ function goTab(tab, opts) {
     if (opts.filter) state.tx.filter = opts.filter;
     if (opts.accountFilter !== undefined) state.tx.accountFilter = opts.accountFilter;
   }
-  closeSheetNow(); closeDialog(); closeMenu();
+  closeSheetNow(); closeDialog();
   showBaseScreen(tab);
   renderCurrent();
 }
 function openSettings() {
-  closeSheetNow(); closeDialog(); closeMenu();
+  closeSheetNow(); closeDialog();
   if (TABS.indexOf(state.screen) >= 0) state.settingsReturnTab = state.screen;
   showBaseScreen('settings');
   renderSettings();
@@ -406,7 +546,7 @@ function closeSettings() {
   goTab(back);
 }
 function openNotifications() {
-  closeSheetNow(); closeDialog(); closeMenu();
+  closeSheetNow(); closeDialog();
   if (TABS.indexOf(state.screen) >= 0) state.notificationsReturnTab = state.screen;
   showBaseScreen('notifications');
 }
@@ -416,20 +556,30 @@ function closeNotifications() {
   goTab(back);
 }
 function showLogin() {
-  closeSheetNow(); closeDialog(); closeMenu();
-  state.login = { email: 'demo@procoins.ru', password: 'secret', error: '', showPwd: false, loading: false };
+  closeSheetNow(); closeDialog();
+  state.login = { email: 'demo@gopinkmoney.ru', password: 'secret', error: '', showPwd: false, loading: false };
   showBaseScreen('login');
   renderLogin();
 }
+function showRegister() {
+  closeSheetNow(); closeDialog();
+  state.register = { email: '', password: '', passwordConfirm: '', name: '', showPwd: false, showPwd2: false, emailTouched: false, passwordTouched: false, confirmTouched: false, submitted: false, loading: false };
+  showBaseScreen('register');
+  renderRegister();
+}
 function showLock() {
-  closeSheetNow(); closeDialog(); closeMenu();
-  state.lock = { entered: '', error: '', attemptsLeft: 5, unlocking: false, merging: false };
+  closeSheetNow(); closeDialog();
+  state.lock = { entered: '', error: '', attemptsLeft: 5, unlocking: false, stage: '', rejected: false };
   showBaseScreen('lock');
   renderLock();
 }
-function openPinSetup() {
-  closeSheetNow(); closeDialog(); closeMenu();
-  $$('.screen').forEach(function (el) { el.classList.toggle('active', el.id === 'scr-settings' || el.id === 'scr-pinsetup'); });
+function openPinSetup(returnTo, skip) {
+  closeSheetNow(); closeDialog();
+  state.pinReturn = returnTo || 'settings';
+  state.pinSkip = !!skip;
+  $$('.screen').forEach(function (el) {
+    el.classList.toggle('active', el.id === 'scr-' + state.pinReturn || el.id === 'scr-pinsetup');
+  });
   state.screen = 'pinsetup';
   $('#toolbar-zone').classList.add('hidden');
   var el = $('#scr-pinsetup');
@@ -444,19 +594,27 @@ function closePinSetup() {
   el.classList.remove('entering');
   el.classList.add('leaving');
   state.pin = null;
-  state.screen = 'settings';
+  state.pinSkip = false;
+  var target = state.pinReturn || 'settings';
+  state.pinReturn = null;
+  state.screen = target;
   $$('.screen').forEach(function (sc) {
     if (sc.id === 'scr-pinsetup') return;
-    sc.classList.toggle('active', sc.id === 'scr-settings');
+    sc.classList.toggle('active', sc.id === 'scr-' + target);
   });
-  $('#toolbar-zone').classList.add('hidden');
-  $$('#ftoolbar .tab').forEach(function (t) { t.classList.remove('active'); });
+  var isTab = TABS.indexOf(target) >= 0;
+  if (isTab) state.tab = target;
+  $('#toolbar-zone').classList.toggle('hidden', !isTab);
+  $$('#ftoolbar .tab').forEach(function (t) {
+    t.classList.toggle('active', isTab && t.dataset.tab === target);
+  });
   syncPanelActive();
-  renderSettings();
+  if (target === 'settings') renderSettings();
+  else renderCurrent();
   setTimeout(function () { el.classList.remove('leaving', 'active'); }, 250);
 }
 function openForm(formState) {
-  closeSheetNow(); closeDialog(); closeMenu();
+  closeSheetNow(); closeDialog();
   state.form = formState;
   state.screen = 'form';
   var el = $('#scr-form');
@@ -505,7 +663,7 @@ function showSnack(text, detail) {
 /* ============================================================
    БЫСТРЫЙ ВВОД (QuickAddScreen, главная вкладка)
    Поток «Поступления → Счета → Расходы»: единая плитка 4 колонок
-   (кольцо 44 → имя → значение), подсказка drag и выбранный счёт.
+   (кольцо 44 → имя → значение), drag-пары; выбора счёта тапом нет.
    ============================================================ */
 function qaRingHTML(progress, fillClass) {
   var r = 20, c = 2 * Math.PI * r;
@@ -521,7 +679,7 @@ function qaRingHTML(progress, fillClass) {
     + fill + '</svg>';
 }
 function qaTileHTML(o) {
-  var cls = 'qa-tile' + (o.selected ? ' sel' : '');
+  var cls = 'qa-tile';
   var attrs = ' data-ck-id="' + esc(o.id) + '" data-ck-kind="' + o.kind + '"';
   if (o.source) attrs += ' data-ck-source="' + o.source + '" data-ck-name="' + esc(o.name) + '"';
   if (o.target) attrs += ' data-ck-target="' + o.kind + '"';
@@ -531,6 +689,7 @@ function qaTileHTML(o) {
     + '<div class="qa-name">' + esc(o.name) + '</div>'
     + '<div class="qa-value' + (o.valueClass ? ' ' + o.valueClass : '') + '">' + esc(o.valueText) + '</div>'
     + '<div class="qa-meta">' + esc(o.metaText || '') + '</div>'
+    + (o.extra || '')
     + '</div>';
 }
 function incomeTileHTML(c) {
@@ -543,14 +702,16 @@ function incomeTileHTML(c) {
   });
 }
 function accountTileHTML(a) {
-  var color = a.color || fallbackColor(0);
-  var selected = state.qaSelectedAccount === a.id;
+  var color = 'var(--primary)';
+  var isDefault = state.qaDefaultAccount === a.id;
   return qaTileHTML({
     id: a.id, kind: 'account', source: 'account', target: true, name: a.name,
-    iconHtml: a.icon ? sprite(a.icon) : oicon('credit_card'),
+    iconHtml: tbIconHtml(tbIcon(a.icon)),
     color: color, ringHtml: qaRingHTML(null, ''),
-    valueText: fmtMoney(a.balance, a.currency), selected: selected,
+    valueText: fmtMoney(a.balance, a.currency),
     ariaLabel: 'Счёт ' + a.name + ', остаток ' + fmtMoney(a.balance, a.currency)
+      + (isDefault ? ', по умолчанию' : ''),
+    extra: isDefault ? '<span class="qa-star" aria-hidden="true">' + icon('star') + '</span>' : ''
   });
 }
 function expenseTileHTML(cat) {
@@ -565,7 +726,7 @@ function expenseTileHTML(cat) {
     id: cat.id, kind: 'category', target: true, act: 'qa-expense', name: cat.name,
     iconHtml: oicon(cat.icon), color: color, ringHtml: qaRingHTML(progress, overspent ? 'err' : ''),
     valueText: valueText, valueClass: overspent ? 'err' : '', metaText: metaText,
-    ariaLabel: 'Статья ' + cat.name + ', потрачено ' + fmtMoney(fact)
+    ariaLabel: 'Категория ' + cat.name + ', потрачено ' + fmtMoney(fact)
       + (overspent ? ', перерасход ' + fmtMoney(fact - plan) : '')
       + (hasLimit ? ', бюджет ' + fmtMoney(plan) + ', выполнено ' + Math.round(fact / plan * 100) + '%' : '')
   });
@@ -577,37 +738,45 @@ function qaPageHTML(page, renderTile, perPage) {
   }
   return '<div class="qa-page"><div class="qa-grid">' + cells.join('') + '</div></div>';
 }
-function qaSectionHTML(key, title, items, rows, renderTile, emptyText) {
+/* Плитка «+» в конце блока: пунктирный контур и пунктирное кольцо с плюсом.
+   Подписи нет — в колонке 4 плиток длинный текст обрезается; действие читается
+   по контексту блока, а TalkBack получает aria-label «Добавить ...». */
+function qaAddTileHTML(kind, label) {
+  return '<div class="qa-tile qa-add" data-act="qa-add" data-kind="' + kind + '" aria-label="Добавить: ' + esc(label) + '">'
+    + '<div class="qa-add-ring">' + icon('add') + '</div>'
+    + '</div>';
+}
+function qaSectionHTML(key, title, items, rows, renderTile, compact, addLabel) {
   var h = '<div class="qa-section-head"><span class="qa-section-title">' + esc(title) + '</span></div>';
-  if (!items.length) return h + '<div class="qa-empty-section">' + esc(emptyText) + '</div>';
+  var cells = items.slice();
+  if (addLabel) cells.push({ qaAdd: key, qaAddLabel: addLabel });
   var perPage = 4 * rows;
-  var pages = chunk(items, perPage);
-  h += '<div class="qa-strip" data-strip="' + key + '">';
-  pages.forEach(function (page) { h += qaPageHTML(page, renderTile, perPage); });
+  var pages = chunk(cells, perPage);
+  h += '<div class="qa-strip' + (compact ? ' qa-compact' : '') + '" data-strip="' + key + '">';
+  pages.forEach(function (page) {
+    h += qaPageHTML(page, function (item) {
+      return item && item.qaAdd ? qaAddTileHTML(item.qaAdd, item.qaAddLabel) : renderTile(item);
+    }, perPage);
+  });
   h += '</div>';
   if (pages.length > 1) {
     h += '<div class="qa-dots" data-dots="' + key + '">';
     pages.forEach(function (_, i) {
-      h += '<i' + (i === 0 ? ' class="on"' : '') + '" data-act="qa-dot" data-kind="' + key + '" data-page="' + i + '"></i>';
+      h += '<i' + (i === 0 ? ' class="on"' : '') + ' data-act="qa-dot" data-kind="' + key + '" data-page="' + i + '"></i>';
     });
     h += '</div>';
   }
   return h;
 }
-function qaHintHTML() {
-  var selected = ACCOUNTS.filter(function (a) { return a.id === state.qaSelectedAccount; })[0];
-  if (!selected) return '';
-  return '<div class="qa-hint"><span class="qa-hint-ic">' + icon('auto_awesome') + '</span>'
-    + '<span class="qa-hint-txt">Выбран счёт „' + esc(selected.name) + '“ — нажмите статью расхода</span>'
-    + '<button class="qa-cancel" data-act="qa-cancel">Отмена</button></div>';
+function boardData() {
+  if (state.variant === 'empty') return state.emptyBoard;
+  return { incomes: INCOMES, accounts: ACCOUNTS, cells: CATEGORIES };
 }
 function boardHTML() {
-  return '<div class="qa-head"><h1 class="qa-title">Быстрый ввод</h1>'
-    + '<span class="qa-month">' + esc(monthTitle(monthKeyOf(TODAY))) + '</span></div>'
-    + qaSectionHTML('incomes', 'Поступления', INCOMES, 1, incomeTileHTML, 'Статей дохода пока нет.')
-    + qaSectionHTML('accounts', 'Счета', ACCOUNTS, 1, accountTileHTML, 'Счётов пока нет.')
-    + qaHintHTML()
-    + qaSectionHTML('expenses', 'Расходы', CATEGORIES, 2, expenseTileHTML, 'Статей расходов пока нет.');
+  var data = boardData();
+  return qaSectionHTML('incomes', 'Поступления', data.incomes, 1, incomeTileHTML, true, 'Новое поступление')
+    + qaSectionHTML('accounts', 'Счета', data.accounts, 1, accountTileHTML, true, 'Новый счёт')
+    + qaSectionHTML('expenses', 'Расходы', data.cells, 2, expenseTileHTML, false, 'Новый расход');
 }
 function bindQuickAddStrips() {
   $$('#qa-content .qa-strip').forEach(function (strip) {
@@ -629,9 +798,9 @@ function renderQuickAdd(preserveScroll) {
     $$('.qa-strip', host).forEach(function (s) { strips[s.dataset.strip] = s.scrollLeft; });
   }
   if (state.variant === 'empty') {
-    host.innerHTML = '<div class="qa-head"><h1 class="qa-title">Быстрый ввод</h1>'
-      + '<span class="qa-month">' + esc(monthTitle(monthKeyOf(TODAY))) + '</span></div>'
-      + '<div class="state-block" style="min-height:360px"><div>Добавьте счёт и категории — доска быстрого ввода появится сама.</div><div class="state-hint">Счета и категории загружаются при синхронизации — проверьте её в «Настройках»</div></div>';
+    /* Пустая доска: те же три блока с плюс-плитками, чтобы можно было создать первые данные. */
+    host.innerHTML = boardHTML();
+    bindQuickAddStrips();
     host.scrollTop = 0;
     return;
   }
@@ -649,16 +818,67 @@ function renderQuickAdd(preserveScroll) {
 }
 
 /* --- Перетаскивание «источник → цель» (жест) --- */
-var qaDrag = { sourceEl: null, source: null, ghost: null, startX: 0, startY: 0, active: false, hoverEl: null, hoverTarget: null, hoverKind: null, valid: false };
+var qaDrag = { sourceEl: null, source: null, ghost: null, startX: 0, startY: 0, lastX: 0, lastY: 0, active: false, hoverEl: null, hoverTarget: null, hoverKind: null, valid: false, pageStrip: null, pageDir: 0, pageDist: 0 };
+/* Листание ленты горизонтальным движением удерживаемой плитки: сдвиг на треть
+   страницы влево даёт следующую страницу, вправо — предыдущую. */
+var QA_PAGE_TURN_FRACTION = 1 / 3;
+function qaResetPageGesture() {
+  qaDrag.pageStrip = null;
+  qaDrag.pageDir = 0;
+  qaDrag.pageDist = 0;
+}
+function qaPageGestureMove(x, y, dx, dy) {
+  if (!qaDrag.active) { qaResetPageGesture(); return; }
+  var under = document.elementFromPoint(x, y);
+  var strip = under && under.closest ? under.closest('#qa-content .qa-strip') : null;
+  if (!strip || strip.children.length < 2) { qaResetPageGesture(); return; }
+  if (strip !== qaDrag.pageStrip) {
+    qaDrag.pageStrip = strip;
+    qaDrag.pageDir = 0;
+    qaDrag.pageDist = 0;
+    return;
+  }
+  if (Math.abs(dx) <= Math.abs(dy)) {
+    qaDrag.pageDir = 0;
+    qaDrag.pageDist = 0;
+    return;
+  }
+  var dir = dx > 0 ? 1 : -1;
+  if (dir !== qaDrag.pageDir) {
+    qaDrag.pageDir = dir;
+    qaDrag.pageDist = 0;
+  }
+  qaDrag.pageDist += dx;
+  var step = strip.clientWidth * QA_PAGE_TURN_FRACTION;
+  var turned = false;
+  while (Math.abs(qaDrag.pageDist) >= step) {
+    qaDrag.pageDist -= dir * step;
+    var current = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+    var target = Math.max(0, Math.min(strip.children.length - 1, current - dir));
+    if (target !== current) {
+      strip.scrollTo({ left: target * strip.clientWidth, behavior: 'smooth' });
+      turned = true;
+    }
+  }
+  if (turned) {
+    // После остановки прокрутки под тем же пальцем может оказаться другая плитка.
+    setTimeout(function () {
+      if (qaDrag.active) qaUpdateHover(qaDrag.lastX, qaDrag.lastY);
+    }, 360);
+  }
+}
 function onQaPointerDown(e) {
   if (state.screen !== 'quickadd') return;
   if (e.button !== undefined && e.button !== 0) return;
+  if (e.target.closest && e.target.closest('[data-act="qa-star"]')) return;
   var item = e.target.closest ? e.target.closest('.qa-tile[data-ck-source]') : null;
   if (!item) return;
   qaDrag.sourceEl = item;
   qaDrag.source = { id: item.dataset.ckId, kind: item.dataset.ckSource, name: item.dataset.ckName };
   qaDrag.startX = e.clientX; qaDrag.startY = e.clientY;
+  qaDrag.lastX = e.clientX; qaDrag.lastY = e.clientY;
   qaDrag.active = false;
+  qaResetPageGesture();
   qaDrag.hoverEl = null; qaDrag.hoverTarget = null; qaDrag.hoverKind = null; qaDrag.valid = false;
   window.addEventListener('pointermove', onQaPointerMove);
   window.addEventListener('pointerup', onQaPointerUp);
@@ -697,8 +917,18 @@ function onQaPointerMove(e) {
     qaDrag.ghost.style.left = e.clientX + 'px';
     qaDrag.ghost.style.top = e.clientY + 'px';
   }
+  var moveX = e.clientX - qaDrag.lastX;
+  var moveY = e.clientY - qaDrag.lastY;
+  qaUpdateHover(e.clientX, e.clientY);
+  qaPageGestureMove(e.clientX, e.clientY, moveX, moveY);
+  qaDrag.lastX = e.clientX;
+  qaDrag.lastY = e.clientY;
+  e.preventDefault();
+}
+function qaUpdateHover(x, y) {
+  if (!qaDrag.active) return;
   var prev = qaDrag.hoverEl;
-  var under = document.elementFromPoint(e.clientX, e.clientY);
+  var under = document.elementFromPoint(x, y);
   var target = under && under.closest ? under.closest('#scr-quickadd [data-ck-target]') : null;
   if (target === qaDrag.sourceEl) target = null;
   if (target !== prev) {
@@ -721,12 +951,12 @@ function onQaPointerMove(e) {
       qaDrag.valid = valid;
     }
   }
-  e.preventDefault();
 }
 function onQaPointerUp(e) {
   window.removeEventListener('pointermove', onQaPointerMove);
   window.removeEventListener('pointerup', onQaPointerUp);
   window.removeEventListener('pointercancel', onQaPointerUp);
+  qaResetPageGesture();
   if (!qaDrag.sourceEl) return;
   var source = qaDrag.source;
   var wasActive = qaDrag.active;
@@ -754,22 +984,15 @@ function onQaPointerUp(e) {
 }
 function handleQaTap(source) {
   if (source.kind === 'income') {
-    var accountId = state.qaSelectedAccount || '';
-    state.qaSelectedAccount = null;
-    openForm(newForm({ kind: 'income', accountId: accountId, categoryId: source.id }));
+    openForm(newForm({ kind: 'income', accountId: '', categoryId: source.id }));
   } else if (source.kind === 'account') {
-    state.qaSelectedAccount = source.id;
-    renderQuickAdd(true);
     openAccountSheet(source.id);
   }
 }
 function tapExpenseTile(id) {
-  var accountId = state.qaSelectedAccount || '';
-  state.qaSelectedAccount = null;
-  openForm(newForm({ kind: 'expense', accountId: accountId, categoryId: id }));
+  openForm(newForm({ kind: 'expense', accountId: '', categoryId: id }));
 }
 function completeQuickAction(kind, source, dst) {
-  state.qaSelectedAccount = null;
   if (kind === 'expense') openForm(newForm({ kind: 'expense', accountId: source.id, categoryId: dst.categoryId }));
   else if (kind === 'transfer') openForm(newForm({ kind: 'transfer', accountId: source.id, destinationId: dst.destinationId }));
   else if (kind === 'income') openForm(newForm({ kind: 'income', accountId: dst.accountId, categoryId: source.id }));
@@ -781,7 +1004,7 @@ function completeQuickAction(kind, source, dst) {
    ============================================================ */
 function pluralParts(n) {
   var n10 = n % 10, n100 = n % 100;
-  var word = (n10 === 1 && n100 !== 11) ? 'статья' : ((n10 >= 2 && n10 <= 4 && !(n100 >= 12 && n100 <= 14)) ? 'статьи' : 'статей');
+  var word = (n10 === 1 && n100 !== 11) ? 'категория' : ((n10 >= 2 && n10 <= 4 && !(n100 >= 12 && n100 <= 14)) ? 'категории' : 'категорий');
   return n + ' ' + word;
 }
 function pluralChecks(n) {
@@ -841,7 +1064,7 @@ function monthBalanceRows(monthKey) {
 function txRowHTML(row, readonly) {
   var color = row.color || fallbackColor(0);
   var tags = (row.tags && row.tags.length)
-    ? '<div class="tx-tags">' + row.tags.map(function (t) { return '#' + esc(t); }).join(' · ') + '</div>'
+    ? '<div class="tx-tags tag-chips">' + tagChipItems(row.tags.map(function (t) { return '#' + t; })) + '</div>'
     : '';
   var subtitle = row.split ? pluralParts(row.parts.length) : (row.subtitle || '');
   var amountClass = row.kind === 'income' ? ' inc' : (row.kind === 'expense' ? ' exp' : ' tr');
@@ -905,30 +1128,53 @@ function calendarHTML(monthKey) {
       var incomeText = calendarAmount(c.income);
       var expenseText = calendarAmount(c.expense);
       var amounts;
+      var marks = '';
       if (hasAmounts) {
         amounts = '<span class="amt' + (c.income > 0 ? ' inc' : ' zero') + '">' + esc(incomeText) + '</span>'
           + '<span class="amt' + (c.expense > 0 ? ' exp' : ' zero') + '">' + esc(expenseText) + '</span>';
+        if (c.income > 0) marks += '<span class="mark inc"></span>';
+        if (c.expense > 0) marks += '<span class="mark exp"></span>';
       } else {
         amounts = '<span class="amt zero">' + esc(incomeText) + '</span>';
       }
       h += '<div class="' + cls + '" data-act="cal-day" data-date="' + c.date + '">'
-        + '<span class="num">' + c.day + '</span>' + amounts + '</div>';
+        + '<span class="num">' + c.day + '</span>' + amounts
+        + '<span class="cal-marks" aria-hidden="true">' + marks + '</span></div>';
     });
     h += '</div>';
   });
   h += '</div></div>';
   return h;
 }
-function monthStripHTML() {
-  var selected = state.tx.month;
+function fitCalendarCells() {
+  var list = $('#tx-list');
+  if (!list) return;
+  $$('.cal-day', list).forEach(function (cell) {
+    var amounts = $$('.amt', cell);
+    if (!amounts.length) return;
+    cell.classList.remove('is-compact');
+    var overflow = amounts.some(function (a) { return a.scrollWidth > a.clientWidth + 0.5; });
+    var marks = $('.cal-marks', cell);
+    if (overflow && marks && !marks.children.length) {
+      amounts.forEach(function (a) {
+        var dot = document.createElement('span');
+        dot.className = 'mark ' + (a.classList.contains('inc') ? 'inc' : 'exp');
+        marks.appendChild(dot);
+      });
+    }
+    cell.classList.toggle('is-compact', overflow);
+  });
+}
+function monthStripHTML(selected, act) {
   var sp = parseISO(selected + '-01');
   var idx = MONTH_KEYS.indexOf(selected);
   if (idx < 0) idx = 3;
+  var action = act || 'tx-month';
   var items = MONTH_KEYS.map(function (key, i) {
     var p = parseISO(key + '-01');
     var on = key === selected;
     var year = (p.y !== sp.y) ? '<span class="ms-year">' + p.y + '</span>' : '';
-    return '<div class="ms-item' + (on ? ' on' : '') + '" data-act="tx-month" data-month="' + key + '">'
+    return '<div class="ms-item' + (on ? ' on' : '') + '" data-act="' + action + '" data-month="' + key + '">'
       + '<span class="ms-name">' + MONTH_FULL[p.m - 1] + '</span>' + year + '</div>';
   }).join('');
   return '<div class="month-strip"><div class="ms-track" style="transform:translateX(' + (141 - idx * 112) + 'px)">' + items + '</div></div>';
@@ -946,7 +1192,7 @@ function txControlsHTML() {
   if (state.tx.accountFilter) {
     accountChip = '<div style="margin-bottom:8px"><button class="chip sel" data-act="tx-clear-account">Счёт: ' + esc(state.tx.accountFilter) + icon('close') + '</button></div>';
   }
-  return monthStripHTML()
+  return monthStripHTML(state.tx.month)
     + '<div class="search' + (q ? ' has-value' : '') + '" id="tx-search-wrap">'
     + '<span class="lead">' + icon('search') + '</span>'
     + '<input id="tx-search" data-input="tx-search" type="text" placeholder="Поиск операций…" value="' + esc(q) + '" autocomplete="off" spellcheck="false">'
@@ -955,14 +1201,24 @@ function txControlsHTML() {
     + '<div class="tx-head"><div class="chips">' + chips + '</div></div>'
     + accountChip;
 }
-function renderTransactions() {
+function monthDir(oldMonth, newMonth) {
+  var a = MONTH_KEYS.indexOf(oldMonth), b = MONTH_KEYS.indexOf(newMonth);
+  return b > a ? 1 : b < a ? -1 : 0;
+}
+function setMonthPageClass(el, dir) {
+  if (!el) return;
+  el.classList.remove('month-next', 'month-prev');
+  if (!dir) return;
+  void el.offsetWidth;
+  el.classList.add(dir > 0 ? 'month-next' : 'month-prev');
+}
+function renderTransactions(dir) {
   var view = state.tx.view;
   var err = state.variant === 'error';
   var btn = $('#tx-view-btn');
   btn.innerHTML = icon(view === 'calendar' ? 'list' : 'calendar_month');
   btn.title = view === 'calendar' ? 'Показать списком' : 'Показать календарь';
   btn.style.display = err ? 'none' : '';
-  $('#tx-subtitle').textContent = err ? '' : (txMonthsCount() + ' за ' + monthTitle(state.tx.month).toLowerCase());
   var controls = $('#tx-controls');
   var list = $('#tx-list');
   if (err) {
@@ -975,9 +1231,11 @@ function renderTransactions() {
   controls.innerHTML = txControlsHTML();
   if (view === 'calendar') {
     list.innerHTML = calendarHTML(state.tx.month);
+    fitCalendarCells();
   } else {
     list.innerHTML = txGroupsHTML(txGroups());
   }
+  setMonthPageClass(list, dir);
 }
 
 /* ============================================================
@@ -1117,12 +1375,16 @@ function renderPlanning() {
 /* ============================================================
    БЮДЖЕТ (BudgetScreen, вкладка 1)
    Месяц-навигатор → тёмная hero-карточка → статы → алерт →
-   «Лимиты категорий» (топ-3). Пустой месяц — Content с пустым состоянием.
+   «Лимиты категорий» (все позиции с выполнением >75%). Пустой месяц — Content с пустым состоянием.
    ============================================================ */
-function shiftBudgetMonth(key, delta) {
-  var p = parseISO(key + '-01');
-  var dt = new Date(Date.UTC(p.y, p.m - 1 + delta, 1));
-  return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1);
+function shiftBudgetMonth(delta) {
+  var month = state.budgetMonth || '2026-12';
+  var i = MONTH_KEYS.indexOf(month);
+  if (i < 0) return;
+  var n = i + delta;
+  if (n < 0 || n >= MONTH_KEYS.length) return;
+  state.budgetMonth = MONTH_KEYS[n];
+  renderBudget(delta);
 }
 function budgetRingHTML(percent) {
   var r = 86, c = 2 * Math.PI * r;
@@ -1170,27 +1432,36 @@ function budgetEmptyHTML(month) {
     + '<div class="budget-empty-text">Создайте лимиты категорий — они соберутся в общий бюджет месяца.</div>'
     + '</div>';
 }
-function renderBudget() {
+function renderBudget(dir) {
   var host = $('#bud-content');
   var month = state.budgetMonth || '2026-12';
   var data = BUDGET[month] || null;
-  var nav = '<div class="budget-month-nav">'
-    + '<button class="nav-btn" data-act="budget-month" data-delta="-1" title="Предыдущий месяц">' + icon('keyboard_arrow_left') + '</button>'
-    + '<span class="budget-month">' + esc(monthTitle(month)) + '</span>'
-    + '<button class="nav-btn" data-act="budget-month" data-delta="1" title="Следующий месяц">' + icon('keyboard_arrow_right') + '</button>'
-    + '</div>';
+  var nav = monthStripHTML(month, 'budget-month-select');
+  var pageClass = dir > 0 ? ' month-next' : dir < 0 ? ' month-prev' : '';
   if (state.variant === 'error') {
-    host.innerHTML = nav + '<div class="state-block" style="min-height:420px"><div>Нет связи с сервером. Проверьте интернет и повторите.</div><button class="btn filled" data-act="variant-retry">Повторить</button></div>';
+    host.innerHTML = nav + '<div class="month-page' + pageClass + '"><div class="state-block" style="min-height:420px"><div>Нет связи с сервером. Проверьте интернет и повторите.</div><button class="btn filled" data-act="variant-retry">Повторить</button></div></div>';
     return;
   }
   if (!data || state.variant === 'empty' || !data.limits || !data.limits.length) {
-    host.innerHTML = nav + budgetEmptyHTML(month);
+    host.innerHTML = nav + '<div class="month-page' + pageClass + '">' + budgetEmptyHTML(month) + '</div>';
     return;
   }
-  var top = data.limits.slice().sort(function (a, b) { return b.fact - a.fact; }).slice(0, 3)
-    .map(budgetLimitHTML).join('');
+  var hot = data.limits.filter(function (item) {
+    return item.plan > 0 && Math.round(item.fact / item.plan * 100) > 75;
+  }).sort(function (a, b) {
+    var overA = a.fact > a.plan ? 1 : 0, overB = b.fact > b.plan ? 1 : 0;
+    if (overA !== overB) return overB - overA;
+    var pa = Math.round(a.fact / a.plan * 100), pb = Math.round(b.fact / b.plan * 100);
+    if (pa !== pb) return pb - pa;
+    return b.fact - a.fact;
+  });
+  var top = hot.map(budgetLimitHTML).join('');
+  var limits = hot.length
+    ? '<div class="budget-section-head"><span class="budget-section-title">Лимиты категорий</span></div>' + top
+    : '';
   var alert = data.alerts && data.alerts.length ? budgetAlertHTML(data.alerts[0]) : '';
   host.innerHTML = nav
+    + '<div class="month-page' + pageClass + '">'
     + '<div class="budget-hero">'
     + '<div class="budget-ring">' + budgetRingHTML(data.percent)
     + '<div class="budget-ring-center">'
@@ -1205,8 +1476,8 @@ function renderBudget() {
     + '<div class="budget-stat"><span class="lbl">До конца</span><span class="val">' + data.daysLeft + ' дн.</span></div>'
     + '</div>'
     + alert
-    + '<div class="budget-section-head"><span class="budget-section-title">Лимиты категорий</span></div>'
-    + top;
+    + limits
+    + '</div>';
   host.scrollTop = 0;
 }
 
@@ -1227,7 +1498,7 @@ function renderSettings() {
   var low = remaining <= 3;
   var quotaClass = low ? ' style="color:var(--error)"' : '';
   var usedText = s.quotaUsed + ' из ' + s.quotaLimit;
-  var hintChecks = 'Лимит API — ' + pluralChecks(s.quotaLimit) + ' в сутки. Счётчик локальный, время берётся из ответа proverkacheka.';
+  var hintChecks = 'Лимит проверок — ' + pluralChecks(s.quotaLimit) + ' в сутки.';
   var account = '<div class="card"><div class="section-header">Аккаунт</div><div class="spacer-8"></div>'
     + kv('Email', esc(s.email)) + kv('Последняя синхронизация', esc(s.lastSync)) + kv('Активных операций', String(s.ops)) + '</div>';
   var themes = [
@@ -1250,16 +1521,372 @@ function renderSettings() {
     + (s.appLock ? '<div class="spacer-8"></div><div class="switch-row"><div class="sw-main"><div class="sw-t">Отпечаток пальца</div><div class="sw-s">Разблокировка отпечатком вместо ввода кода</div></div>'
       + switchHTML(s.biometric, 'set-biometric') + '</div>' : '')
     + '</div>';
-  var autoSync = '<div class="card"><div class="switch-row"><div class="sw-main"><div class="sw-t">Автосинхронизация</div><div class="sw-s">Каждые 6 часов при наличии сети</div></div>'
-    + switchHTML(s.autoSync, 'set-autosync') + '</div><div class="spacer-8"></div>'
+  var syncCard = '<div class="card">'
     + '<button class="btn filled block' + (s.busy ? ' loading' : '') + '" data-act="set-sync">' + (s.busy ? '' : icon('refresh')) + 'Синхронизировать сейчас</button></div>';
   var dataCard = '<div class="card"><div class="section-header">Данные</div><div class="spacer-8"></div>'
     + '<button class="btn outlined block" data-act="set-csv">' + icon('download') + 'Выгрузить CSV</button></div>';
-  var compat = '<div class="card"><div class="card-head">' + icon('shield') + '<span class="section-header">Совместимость</span></div><div class="spacer-8"></div>'
-    + '<div class="hint">Используется тот же протокол, что у официального приложения: POST procoins.ru/ru/api/android/api.php, вход user.login, синхронизация по тегу synchronization. Данные совместимы — можно пользоваться обоими приложениями.</div></div>';
+  var investments = '<div class="card"><div class="card-head">' + oicon('trending_up') + '<span class="section-header">Инвестиции</span></div><div class="spacer-8"></div>'
+    + '<button class="btn outlined block" data-act="open-investments">Открыть инвестиции</button></div>';
   var logout = '<button class="btn outlined danger block" data-act="set-logout">' + icon('logout') + 'Выйти из аккаунта</button>';
-  host.innerHTML = '<div class="stack">' + account + appearance + receipts + security + autoSync + dataCard + compat + logout + '</div>';
+  host.innerHTML = '<div class="stack">' + account + investments + appearance + receipts + security + syncCard + dataCard + logout + '</div>';
 }
+
+/* ============================================================
+   ИНВЕСТИЦИИ (задача #275: GoPinkMoney, макет до кода)
+   ============================================================ */
+function investFmtNumber(value, maxDec) {
+  var n = Number(value);
+  if (!isFinite(n)) return '—';
+  var abs = Math.abs(n);
+  var s = abs.toFixed(maxDec);
+  s = s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  var parts = s.split('.');
+  parts[0] = group(parts[0]);
+  var sign = n < 0 && Number(s) !== 0 ? MINUS : '';
+  return sign + parts[0] + (parts[1] ? ',' + parts[1] : '');
+}
+function investFmtSigned(value, maxDec) {
+  var n = Number(value);
+  if (!isFinite(n)) return '—';
+  if (n > 0) return '+' + investFmtNumber(n, maxDec);
+  if (n < 0) return investFmtNumber(n, maxDec);
+  return '0';
+}
+function investFmtRate(value) {
+  return investFmtNumber(value, Math.abs(Number(value)) >= 1 ? 4 : 6);
+}
+function investChangeClass(value) {
+  return Number(value) > 0 ? 'invest-up' : (Number(value) < 0 ? 'invest-down' : 'invest-flat');
+}
+function investFindSecurity(secid) {
+  return INVEST_SECURITIES.filter(function (s) { return s.secid === secid; })[0] || null;
+}
+function investFindQuote(secid) { return INVEST_QUOTES[secid] || null; }
+function investTypeLabel(type) { return INVEST_TYPE_LABELS[type] || type || '—'; }
+function investOpInfo(type) {
+  return INVEST_OP_TYPES.filter(function (t) { return t.key === type; })[0]
+    || { key: type, label: type, icon: 'notes', flow: 'exp' };
+}
+function investFilteredSecurities() {
+  var inv = state.invest;
+  var q = inv.query.trim().toLowerCase();
+  return INVEST_SECURITIES.filter(function (s) {
+    if (inv.type !== 'all' && s.type !== inv.type) return false;
+    if (!q) return true;
+    return s.secid.toLowerCase().indexOf(q) >= 0 || s.shortname.toLowerCase().indexOf(q) >= 0;
+  });
+}
+function investActiveOps() {
+  return state.invest.ops.filter(function (op) { return op.status === 1; })
+    .slice()
+    .sort(function (a, b) {
+      var ka = a.date + ' ' + a.time;
+      var kb = b.date + ' ' + b.time;
+      return ka < kb ? 1 : (ka > kb ? -1 : 0);
+    });
+}
+function investOpSubtitle(op) {
+  var parts = [];
+  if (op.type === 'buy' || op.type === 'sell') {
+    parts.push(investFmtNumber(op.qty, 2) + ' × ' + investFmtNumber(op.price, 3));
+  }
+  if (op.account) parts.push(op.account);
+  parts.push(fmtDateShort(op.date) + ' ' + op.time);
+  return parts.join(' · ');
+}
+function investOpAmountText(op) {
+  var info = investOpInfo(op.type);
+  var prefix = info.flow === 'inc' ? '+' : MINUS;
+  return prefix + fmtMoney(Math.abs(Number(op.value) || 0));
+}
+function investEmpty(title, hint, iconName) {
+  return '<div class="card"><div class="state-block invest-empty">' + oicon(iconName || 'info')
+    + '<div>' + esc(title) + '</div>'
+    + (hint ? '<div class="state-hint">' + esc(hint) + '</div>' : '') + '</div></div>';
+}
+function openInvestFromSettings() {
+  closeSheetNow(); closeDialog();
+  state.variant = 'content';
+  state.invest.tab = 'securities';
+  state.invest.query = '';
+  state.invest.type = 'all';
+  state.invest.securityId = null;
+  showBaseScreen('investments');
+  renderInvestments();
+  syncPanelActive();
+}
+function closeInvestments() {
+  closeSheetNow(); closeDialog();
+  state.variant = 'content';
+  showBaseScreen('settings');
+  renderSettings();
+  syncPanelActive();
+}
+function renderInvestments() {
+  var host = $('#invest-content');
+  if (!host) return;
+  var tabs = [
+    { key: 'securities', label: 'Бумаги' },
+    { key: 'rates', label: 'Курс валюты' },
+    { key: 'operations', label: 'Операции' }
+  ];
+  var h = '<div class="segmented invest-tabs">' + tabs.map(function (t) {
+    return '<button class="seg-btn' + (state.invest.tab === t.key ? ' sel' : '') + '" data-act="invest-tab" data-tab="' + t.key + '">' + t.label + '</button>';
+  }).join('') + '</div>';
+  if (state.variant === 'error') {
+    h += '<div class="invest-banner">' + icon('error_outline') + '<span>Нет связи с сервером. Показаны сохранённые данные.</span></div>';
+  }
+  h += '<div id="invest-body"></div>';
+  host.innerHTML = h;
+  renderInvestBody();
+}
+function renderInvestBody() {
+  var host = $('#invest-body');
+  if (!host) return;
+  host.classList.toggle('invest-body-fill', state.invest.tab === 'operations');
+  if (state.invest.tab === 'rates') {
+    host.innerHTML = renderInvestRatesTab();
+  } else if (state.invest.tab === 'operations') {
+    host.innerHTML = renderInvestOperationsTab();
+  } else {
+    host.innerHTML = renderInvestSecuritiesTab();
+    renderInvestSecuritiesResults();
+  }
+}
+function renderInvestSecuritiesTab() {
+  if (state.variant === 'empty') {
+    return investEmpty('Бумаг пока нет', '', 'search');
+  }
+  var h = '<div class="search' + (state.invest.query ? ' has-value' : '') + '" id="invest-search-wrap">'
+    + '<span class="lead">' + icon('search') + '</span>'
+    + '<input id="invest-search" data-input="invest-search" type="text" placeholder="Поиск по тикеру или названию" value="' + esc(state.invest.query) + '" autocomplete="off" spellcheck="false">'
+    + '<button class="clear" data-act="invest-search-clear" title="Очистить">' + icon('close') + '</button>'
+    + '</div>';
+  h += '<div id="invest-securities-results"></div>';
+  return h;
+}
+function renderInvestSecuritiesResults() {
+  var host = $('#invest-securities-results');
+  if (!host) return;
+  var chips = '<div class="chips">' + INVEST_FILTERS.map(function (f) {
+    return '<button class="chip' + (state.invest.type === f.key ? ' sel' : '') + '" data-act="invest-type" data-type="' + f.key + '">' + f.label + '</button>';
+  }).join('') + '</div>';
+  var items = investFilteredSecurities();
+  var body;
+  if (!items.length) {
+    body = '<div class="state-block invest-empty">' + oicon('search') + '<div>Ничего не найдено</div><div class="state-hint">Измените запрос или фильтр.</div></div>';
+  } else {
+    body = '<div class="card">' + items.map(function (sec) {
+      var q = investFindQuote(sec.secid);
+      var cls = q ? investChangeClass(q.change) : 'invest-flat';
+      var change = q ? investFmtSigned(q.change, 3) + ' (' + investFmtSigned(q.changePct, 2) + '%)' : '—';
+      return '<button class="invest-row" data-act="invest-open" data-secid="' + esc(sec.secid) + '">'
+        + '<span class="invest-main"><span class="invest-ticker">' + esc(sec.secid) + '</span><span class="invest-name">' + esc(sec.shortname) + '</span></span>'
+        + '<span class="invest-side"><span class="invest-price">' + (q ? investFmtNumber(q.value, 3) : '—') + '</span>'
+        + '<span class="invest-change ' + cls + '">' + esc(change) + '</span></span></button>';
+    }).join('') + '</div>';
+  }
+  host.innerHTML = chips + body;
+}
+function renderInvestRatesTab() {
+  if (state.variant === 'empty') {
+    return investEmpty('Курсов пока нет', '', 'info');
+  }
+  var h = '<div class="card">' + INVEST_RATES.map(function (r) {
+    return '<div class="rate-row"><div class="rate-code">' + esc(r[0]) + '</div>'
+      + '<div class="rate-value">' + esc(investFmtRate(r[1])) + ' ₽</div></div>';
+  }).join('') + '</div>';
+  return h;
+}
+function renderInvestOperationsTab() {
+  var ops = state.variant === 'empty' ? [] : investActiveOps();
+  var add = '<button class="fab" data-act="invest-op-add" aria-label="Добавить операцию">' + icon('add') + '</button>';
+  if (!ops.length) {
+    return '<div class="invest-ops invest-ops-empty">'
+      + '<div class="invest-ops-empty-text">Пока нет операций</div>'
+      + add + '</div>';
+  }
+  var h = '<div class="invest-ops">'
+    + '<div class="invest-ops-add">' + add + '</div>'
+    + '<div class="card">';
+  ops.forEach(function (op) {
+    var info = investOpInfo(op.type);
+    h += '<button class="invest-op-row" data-act="invest-op-open" data-id="' + esc(op.id) + '">'
+      + '<span class="invest-op-ico">' + oicon(info.icon) + '</span>'
+      + '<span class="invest-op-main"><span class="invest-op-title">' + esc(info.label + ' · ' + op.secid) + '</span>'
+      + '<span class="invest-op-sub">' + esc(investOpSubtitle(op)) + '</span></span>'
+      + '<span class="invest-op-amount">' + esc(investOpAmountText(op)) + '</span></button>';
+  });
+  h += '</div></div>';
+  return h;
+}
+function openInvestSecurity(secid) {
+  var sec = investFindSecurity(secid);
+  if (!sec) return;
+  closeSheetNow(); closeDialog();
+  state.invest.tab = 'securities';
+  state.invest.securityId = secid;
+  showBaseScreen('investments');
+  renderInvestments();
+  openSheet('security', { secid: secid });
+}
+function investSecuritySheetHTML(secid) {
+  var sec = investFindSecurity(secid);
+  if (!sec) return investEmpty('Бумага не найдена', 'Вернитесь к списку и выберите другую бумагу.', 'info');
+  var q = investFindQuote(sec.secid);
+  var change = q ? investFmtSigned(q.change, 3) + ' (' + investFmtSigned(q.changePct, 2) + '%)' : '—';
+  var priceLabel = sec.type === 'index' ? 'Значение' : 'Цена';
+  var h = '<div class="sheet-title">' + esc(sec.secid) + '</div><div class="spacer-8"></div>'
+    + '<div class="card invest-hero"><div class="invest-hero-name">' + esc(sec.shortname) + '</div><div class="spacer-8"></div>'
+    + '<div class="tag-chips"><span class="tag-chip">' + esc(investTypeLabel(sec.type)) + '</span></div>'
+    + '<div class="section-header">' + esc(priceLabel) + '</div>'
+    + '<div class="invest-hero-price">' + (q ? investFmtNumber(q.value, 3) : '—') + '</div>'
+    + '<div class="invest-hero-change ' + (q ? investChangeClass(q.change) : 'invest-flat') + '">' + esc(change) + '</div></div>';
+  if (sec.type === 'bond') {
+    h += '<div class="spacer-8"></div><div class="card">' + kv('НКД', q ? esc(fmtMoney(q.accruedint)) : '—')
+      + kv('Тип облигации', esc(sec.bondType || '—')) + '</div>';
+  }
+  return h;
+}
+function openInvestForm(op) {
+  closeSheetNow(); closeDialog();
+  state.invest.tab = 'operations';
+  if (op) {
+    state.invest.form = {
+      mode: 'edit', id: op.id, type: op.type, secid: op.secid, account: op.account,
+      qty: formatAmountInput(op.qty), price: formatAmountInput(op.price), value: formatAmountInput(op.value),
+      date: op.date, time: op.time, error: '', saving: false
+    };
+  } else {
+    state.invest.form = {
+      mode: 'new', id: null, type: 'buy', secid: 'SBER', account: 'Брокерский',
+      qty: '10', price: '270', value: '2700', date: TODAY, time: '14:30', error: '', saving: false
+    };
+  }
+  showBaseScreen('invest-form');
+  renderInvestForm();
+  syncPanelActive();
+}
+function closeInvestForm() {
+  state.invest.form = null;
+  state.invest.tab = 'operations';
+  showBaseScreen('investments');
+  renderInvestments();
+  syncPanelActive();
+}
+function renderInvestForm() {
+  var f = state.invest.form;
+  var host = $('#invest-form-content');
+  var title = $('#invest-form-title');
+  var actions = $('#invest-form-actions');
+  if (!f || !host) return;
+  var editing = f.mode === 'edit';
+  if (title) title.textContent = editing ? 'Изменить операцию' : 'Новая операция';
+  if (actions) actions.innerHTML = editing ? '<button class="icon-btn" data-act="invest-form-delete" title="Удалить" aria-label="Удалить">' + icon('delete_outline') + '</button>' : '';
+  var types = '<div class="segmented invest-form-kinds">' + INVEST_OP_TYPES.map(function (t) {
+    return '<button class="seg-btn' + (f.type === t.key ? ' sel' : '') + '" data-act="invest-form-type" data-type="' + t.key + '">' + t.label + '</button>';
+  }).join('') + '</div>';
+  var sec = investFindSecurity(f.secid);
+  var secLabel = sec ? (sec.secid + ' · ' + sec.shortname) : 'Выберите бумагу';
+  var h = types;
+  h += '<div class="tf-select" data-act="invest-pick-security"><span class="ico">' + oicon('trending_up') + '</span>'
+    + '<span class="main"><span class="label">Бумага</span><span class="value' + (sec ? '' : ' ph') + '">' + esc(secLabel) + '</span></span></div>';
+  h += '<div class="fgroup"><div class="tf-field-label">Счёт</div><div class="tf-field"><input id="invest-account" data-input="invest-account" type="text" value="' + esc(f.account || '') + '" placeholder="Например, Брокерский" autocomplete="off"></div></div>';
+  if (f.type === 'buy' || f.type === 'sell') {
+    h += '<div class="invest-field-row"><div class="fgroup"><div class="tf-field-label">Количество</div><div class="tf-field"><input id="invest-qty" data-input="invest-qty" type="text" inputmode="decimal" value="' + esc(f.qty) + '" placeholder="0"></div></div>'
+      + '<div class="fgroup"><div class="tf-field-label">Цена</div><div class="tf-field"><input id="invest-price" data-input="invest-price" type="text" inputmode="decimal" value="' + esc(f.price) + '" placeholder="0"></div></div></div>';
+  }
+  h += '<div class="fgroup"><div class="tf-field-label">Сумма</div><div class="tf-field"><span class="pre">₽</span><input id="invest-value" data-input="invest-value" type="text" inputmode="decimal" value="' + esc(f.value) + '" placeholder="0"></div></div>';
+  h += '<div class="invest-field-row">';
+  h += '<div class="fgroup"><div class="tf-field-label">Дата</div><div class="tf-field sel" data-act="invest-form-date-open"><span class="ico">' + icon('calendar_month') + '</span><span class="val">' + esc(fmtDateShort(f.date)) + '</span></div></div>';
+  h += '<div class="fgroup"><div class="tf-field-label">Время</div><div class="tf-field"><input id="invest-time" data-input="invest-time" type="text" inputmode="numeric" value="' + esc(f.time) + '" placeholder="ЧЧ:ММ" maxlength="5"></div></div>';
+  h += '</div>';
+  if (f.error) h += '<div class="err-text" id="invest-form-err">' + esc(f.error) + '</div>';
+  h += '<button class="btn filled block tf-cta' + (f.saving ? ' loading' : '') + '" data-act="invest-form-save"' + (f.saving ? ' disabled' : '') + '>' + (editing ? 'Сохранить изменения' : 'Сохранить операцию') + '</button>';
+  host.innerHTML = h;
+}
+function saveInvestForm() {
+  var f = state.invest.form;
+  if (!f || f.saving) return;
+  var err = null;
+  if (f.type !== 'buy' && f.type !== 'sell' && f.type !== 'dividend' && f.type !== 'fee') err = 'Выберите тип операции';
+  if (!err && !investFindSecurity(f.secid)) err = 'Выберите бумагу';
+  if (!err && !f.account.trim()) err = 'Укажите счёт';
+  var value = parseAmountInput(f.value);
+  if (!err && (value == null || value <= 0)) err = 'Введите сумму больше нуля';
+  var qty = parseAmountInput(f.qty || '0');
+  var price = parseAmountInput(f.price || '0');
+  if (!err && (f.type === 'buy' || f.type === 'sell')) {
+    if (qty == null || qty <= 0) err = 'Введите количество больше нуля';
+    else if (price == null || price <= 0) err = 'Введите цену больше нуля';
+  }
+  if (!err && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) err = 'Выберите дату';
+  if (!err && !/^\d{2}:\d{2}$/.test(f.time)) err = 'Введите время в формате ЧЧ:ММ';
+  if (err) { f.error = err; renderInvestForm(); return; }
+  f.error = '';
+  f.saving = true;
+  renderInvestForm();
+  setTimeout(function () {
+    if (state.invest.form !== f) return;
+    var valueNum = parseAmountInput(f.value);
+    var qtyNum = (f.type === 'buy' || f.type === 'sell') ? parseAmountInput(f.qty) : 0;
+    var priceNum = (f.type === 'buy' || f.type === 'sell') ? parseAmountInput(f.price) : 0;
+    var wasEdit = f.mode === 'edit';
+    if (wasEdit) {
+      var existing = state.invest.ops.filter(function (op) { return op.id === f.id; })[0];
+      if (existing) {
+        existing.type = f.type; existing.secid = f.secid; existing.account = f.account.trim();
+        existing.qty = qtyNum; existing.price = priceNum; existing.value = valueNum;
+        existing.date = f.date; existing.time = f.time;
+      }
+    } else {
+      state.invest.ops.push({
+        id: 'io' + Date.now(), type: f.type, secid: f.secid, account: f.account.trim(),
+        qty: qtyNum, price: priceNum, value: valueNum, date: f.date, time: f.time, status: 1
+      });
+    }
+    state.invest.form = null;
+    state.invest.tab = 'operations';
+    showBaseScreen('investments');
+    renderInvestments();
+    showSnack(wasEdit ? 'Операция сохранена — изменения уйдут на сервер' : 'Операция сохранена — уйдёт на сервер при синхронизации');
+  }, 420);
+}
+function requestInvestDelete() {
+  var f = state.invest.form;
+  if (!f || f.mode !== 'edit') return;
+  openConfirm({
+    title: 'Удалить операцию?',
+    text: 'Операция будет помечена удалённой (STATUS = 0) и уйдёт на сервер при синхронизации.',
+    confirmLabel: 'Удалить', destructive: true,
+    onConfirm: function () {
+      var op = state.invest.ops.filter(function (x) { return x.id === f.id; })[0];
+      if (op) op.status = 0;
+      state.invest.form = null;
+      state.invest.tab = 'operations';
+      showBaseScreen('investments');
+      renderInvestments();
+      showSnack('Операция помечена удалённой');
+    }
+  });
+}
+function investSecurityPickerHTML() {
+  var selected = state.invest.form ? state.invest.form.secid : '';
+  var rows = INVEST_SECURITIES.map(function (sec) {
+    var q = investFindQuote(sec.secid);
+    return '<button class="fp-row' + (selected === sec.secid ? ' sel' : '') + '" data-act="invest-sec-pick" data-secid="' + esc(sec.secid) + '">'
+      + '<span class="ico">' + oicon('trending_up') + '</span>'
+      + '<span class="fp-name">' + esc(sec.secid + ' · ' + sec.shortname) + '</span>'
+      + '<span class="fp-amount">' + (q ? investFmtNumber(q.value, 3) : '—') + '</span></button>';
+  }).join('');
+  return '<div class="fp-title">Выберите бумагу</div><div class="fp-divider"></div><div class="fp-list invest-security-pick">' + rows + '</div>';
+}
+function renderInvestSearchOnly() {
+  var wrap = $('#invest-search-wrap');
+  if (wrap) wrap.classList.toggle('has-value', state.invest.query !== '');
+  renderInvestSecuritiesResults();
+}
+
 /* ============================================================
    ФОРМА ОПЕРАЦИИ (TransactionFormScreen)
    ============================================================ */
@@ -1289,7 +1916,8 @@ function findLine(f, key) {
 function newForm(prefill) {
   prefill = prefill || {};
   var kind = prefill.kind || 'expense';
-  var firstAccount = ACCOUNTS[0] ? ACCOUNTS[0].id : '';
+  var defaultAcc = ACCOUNTS.filter(function (a) { return a.id === state.qaDefaultAccount; })[0];
+  var firstAccount = defaultAcc ? defaultAcc.id : (ACCOUNTS[0] ? ACCOUNTS[0].id : '');
   var accId = kind === 'income'
     ? (prefill.destinationId || prefill.accountId || firstAccount)
     : (prefill.accountId || firstAccount);
@@ -1326,16 +1954,21 @@ function formTotal(f) {
 function selectedTagNames(f) {
   return TAGS.filter(function (t) { return f.selectedTags[t.id]; }).map(function (t) { return t.name; });
 }
+function tagChipItems(labels) {
+  return labels.map(function (t) { return '<span class="tag-chip">' + esc(t) + '</span>'; }).join('');
+}
+function removableTagChipHTML(name) {
+  return '<span class="tag-chip tag-chip-removable">' + esc(name)
+    + '<button class="tag-x" data-act="tag-remove" data-name="' + esc(name) + '" aria-label="Убрать метку ' + esc(name) + '">'
+    + icon('close') + '</button></span>';
+}
+function tagFieldValueHTML(names) {
+  if (!names.length) return '<span class="val ph">Не выбрано</span>';
+  return '<span class="val tag-val"><span class="tag-chips">' + names.map(removableTagChipHTML).join('') + '</span></span>';
+}
 function formCategoryLabel(f, line) {
-  var catId = line ? (line.categoryId || f.categoryId) : f.categoryId;
-  var subId = line ? line.subcategoryId : '';
-  var cat = findCategory(f.kind, catId);
-  if (!cat) {
-    if (!line && f.customCategory) return f.customCategory.name || '';
-    return '';
-  }
-  if (subId) return cat.name + ' › ' + subId;
-  return cat.name;
+  if (!line) return '';
+  return line.subcategoryId || 'Без подкатегории';
 }
 /** Статья операции: у одной позиции главнее статья строки, иначе — статья формы. */
 function formOperationCategory(f) {
@@ -1348,6 +1981,212 @@ function dateFieldHTML(f) {
     + '<div class="field sel" data-act="form-date-open"><span class="val">' + esc(fmtDateShort(f.date)) + '</span>'
     + '<span class="toggle-txt" data-act="form-date-toggle">' + (f.date === TODAY ? 'Вчера' : 'Сегодня') + '</span>'
     + '<span class="trail">' + icon('calendar_month') + '</span></div></div>';
+}
+function formPickerTitle(picker, s) {
+  if (picker === 'account') return 'Счёт';
+  if (picker === 'destination') return 'На счёт';
+  if (picker === 'category') return 'Категория';
+  if (picker === 'currency') return 'Валюта';
+  if (picker === 'account-kind') return 'Тип счёта';
+  if (picker === 'account-currency') return 'Валюта';
+  if (picker === 'tags') return 'Метки';
+  if (picker === 'line-category') return s && s.browseAll ? 'Категория' : 'Подкатегория';
+  return '';
+}
+function formPickerRows(s) {
+  var f = state.form;
+  var picker = s.picker;
+  if (picker === 'account-kind') {
+    var kindDraft = state.qaDraft || {};
+    return ACCOUNT_KINDS.map(function (x) {
+      return {
+        label: x[1], value: x[0], selected: (kindDraft.kind || 'other') === x[0],
+        icon: accountKindIcon(x[0])
+      };
+    });
+  }
+  if (picker === 'account-currency') {
+    var currencyDraft = state.qaDraft || {};
+    return [['RUB', 'RUB · ₽'], ['EUR', 'EUR · €'], ['USD', 'USD · $']].map(function (x) {
+      return {
+        label: x[1], value: x[0], selected: (currencyDraft.currency || 'RUB') === x[0],
+        icon: esc(symbol(x[0]))
+      };
+    });
+  }
+  if (picker === 'account') {
+    return ACCOUNTS.map(function (a) {
+      return {
+        label: a.name, value: a.id, selected: f.accountId === a.id,
+        icon: tbIconHtml(tbIcon(a.icon)),
+        trailing: fmtMoney(a.balance, a.currency)
+      };
+    });
+  }
+  if (picker === 'destination') {
+    return ACCOUNTS.map(function (a) {
+      return {
+        label: a.name, value: a.id, selected: f.destinationId === a.id,
+        icon: tbIconHtml(tbIcon(a.icon)),
+        trailing: fmtMoney(a.balance, a.currency)
+      };
+    });
+  }
+  if (picker === 'category') {
+    var list = f.kind === 'income' ? INCOMES : CATEGORIES;
+    return list.map(function (c) {
+      return {
+        label: c.name, value: c.id, selected: f.categoryId === c.id,
+        icon: oicon(c.icon)
+      };
+    });
+  }
+  if (picker === 'currency') {
+    return [['RUB', 'Рубль'], ['USD', 'Доллар'], ['EUR', 'Евро']].map(function (x) {
+      return {
+        label: x[1], value: x[0], selected: ((f.currency) || 'RUB') === x[0],
+        icon: esc(symbol(x[0]))
+      };
+    });
+  }
+  if (picker === 'tags') {
+    return TAGS.map(function (t) {
+      return {
+        label: t.name, value: t.id, selected: !!f.selectedTags[t.id],
+        icon: oicon('sell')
+      };
+    });
+  }
+  if (picker === 'line-category') {
+    var line = f ? findLine(f, s.line) : null;
+    if (!line) return [];
+    if (f.kind === 'income') {
+      return INCOMES.map(function (c) {
+        return {
+          label: c.name, value: 'cat:' + c.id,
+          selected: (line.categoryId || f.categoryId) === c.id,
+          icon: oicon(c.icon)
+        };
+      });
+    }
+    var currentId = line.categoryId || f.categoryId;
+    if (s.browseAll) {
+      var mainCat = currentId ? findCategory('expense', currentId) : null;
+      var all = [{
+        label: mainCat ? mainCat.name : 'Назад', value: '__back__',
+        icon: icon('arrow_back')
+      }];
+      CATEGORIES.forEach(function (c) {
+        all.push({
+          label: c.name, value: 'cat:' + c.id, selected: currentId === c.id,
+          icon: oicon(c.icon)
+        });
+      });
+      return all;
+    }
+    var pickId = s.pickCategoryId || currentId;
+    var cat = pickId ? findCategory('expense', pickId) : null;
+    var items = [];
+    if (s.allowCategoryChange) {
+      items.push({
+        label: 'Другая категория…', value: '__other__',
+        icon: icon('swap_horiz')
+      });
+    }
+    if (cat) {
+      items.push({
+        label: 'Без подкатегории', value: 'sub:', selected: !line.subcategoryId,
+        icon: oicon(cat.icon)
+      });
+      (SUBCATS[pickId] || []).forEach(function (name) {
+        items.push({
+          label: name, value: 'sub:' + name, selected: line.subcategoryId === name,
+          icon: oicon(cat.icon)
+        });
+      });
+    }
+    return items;
+  }
+  return [];
+}
+function formPickerHTML() {
+  var s = state.sheet;
+  if (!s || s.type !== 'form-picker') return '';
+  var rows = formPickerRows(s);
+  var h = '<div class="fp-title">' + esc(formPickerTitle(s.picker, s)) + '</div>'
+    + '<div class="fp-divider"></div><div class="fp-list">';
+  rows.forEach(function (r) {
+    h += '<button class="fp-row' + (r.selected ? ' sel' : '') + '" data-act="form-pick-pick" data-value="' + esc(r.value) + '">'
+      + '<span class="ico">' + r.icon + '</span>'
+      + '<span class="fp-name">' + esc(r.label) + '</span>'
+      + (r.trailing ? '<span class="fp-amount">' + esc(r.trailing) + '</span>' : '') + '</button>';
+  });
+  return h + '</div>';
+}
+function openFormPicker(picker, lineKey) {
+  var f = state.form;
+  var payload = {
+    picker: picker, line: lineKey || null, browseAll: false, pickCategoryId: null,
+    allowCategoryChange: picker === 'line-category' && !!(f && (f.receipt || f.splitId))
+  };
+  if (picker === 'line-category' && f) {
+    var line = findLine(f, lineKey);
+    payload.pickCategoryId = line ? (line.categoryId || f.categoryId) : f.categoryId;
+  }
+  openSheet('form-picker', payload);
+}
+function formPickerPick(value) {
+  var s = state.sheet;
+  if (!s || s.type !== 'form-picker') return;
+  var picker = s.picker;
+  var accountDraft = state.qaDraft;
+  if (picker === 'account-kind' && accountDraft) {
+    accountDraft.kind = value;
+    closeSheetNow();
+    renderAccountDraft();
+    return;
+  }
+  if (picker === 'account-currency' && accountDraft) {
+    accountDraft.currency = value;
+    closeSheetNow();
+    renderAccountDraft();
+    return;
+  }
+  var f = state.form;
+  if (!f) return;
+  if (picker === 'account') { f.accountId = value; closeSheetNow(); renderForm(); return; }
+  if (picker === 'destination') { f.destinationId = value; closeSheetNow(); renderForm(); return; }
+  if (picker === 'category') { f.categoryId = value; f.customCategory = null; closeSheetNow(); renderForm(); return; }
+  if (picker === 'currency') { f.currency = value; closeSheetNow(); renderForm(); return; }
+  if (picker === 'tags') {
+    if (f.selectedTags[value]) delete f.selectedTags[value]; else f.selectedTags[value] = true;
+    renderForm();
+    renderSheet();
+    return;
+  }
+  if (picker === 'line-category') {
+    var line = findLine(f, s.line);
+    if (!line) { closeSheetNow(); return; }
+    if (value === '__other__') { s.browseAll = true; renderSheet(); return; }
+    if (value === '__back__') { s.browseAll = false; s.pickCategoryId = null; renderSheet(); return; }
+    if (value.indexOf('sub:') === 0) {
+      var pickId = s.pickCategoryId || line.categoryId || f.categoryId;
+      line.categoryId = pickId === f.categoryId ? '' : pickId;
+      line.subcategoryId = value.slice(4);
+      closeSheetNow(); renderForm();
+    } else if (value.indexOf('cat:') === 0) {
+      var cid = value.slice(4);
+      if (f.kind !== 'income' && (SUBCATS[cid] || []).length > 0) {
+        s.pickCategoryId = cid;
+        s.browseAll = false;
+        renderSheet();
+      } else {
+        line.categoryId = cid === f.categoryId ? '' : cid;
+        line.subcategoryId = '';
+        closeSheetNow(); renderForm();
+      }
+    }
+  }
 }
 function renderForm() {
   var f = state.form;
@@ -1366,62 +2205,62 @@ function renderForm() {
   if (f.kind === 'income') { host.innerHTML = renderIncomeFormHTML(f); return; }
   host.innerHTML = renderExpenseFormHTML(f);
 }
+function amountRateColHTML(cur, total) {
+  if (cur === 'RUB') return '';
+  var rate = CURRENCY_RATES[cur] || 1;
+  return '<div class="tf-rate-col">'
+    + (total > 0 ? '<div class="tf-rate">' + esc(fmtMoney(total * rate)) + '</div>' : '')
+    + '<div class="tf-rate">1 ' + esc(symbol(cur)) + ' = ' + esc(fmtMoney(rate)) + '</div>'
+    + '</div>';
+}
 function renderExpenseFormHTML(f) {
   var acc = f.accountId ? findAccount(f.accountId) : null;
   var cat = f.categoryId ? findCategory('expense', f.categoryId) : null;
   var catName = cat ? cat.name : (f.customCategory ? f.customCategory.name : '');
   var catIcon = cat ? cat.icon : (f.customCategory ? f.customCategory.icon : 'sell');
   var kinds = [{ k: 'expense', l: 'Расход' }, { k: 'income', l: 'Доход' }, { k: 'transfer', l: 'Перевод' }];
-  var h = '<div class="chips form-kinds">' + kinds.map(function (x) {
-    return '<button class="chip' + (f.kind === x.k ? ' sel' : '') + '" data-act="form-kind" data-kind="' + x.k + '">' + x.l + '</button>';
+  var h = '<div class="segmented form-kinds">' + kinds.map(function (x) {
+    return '<button class="seg-btn' + (f.kind === x.k ? ' sel' : '') + '" data-act="form-kind" data-kind="' + x.k + '">' + x.l + '</button>';
   }).join('') + '</div>';
   var total = formTotal(f);
   var cur = f.currency || 'RUB';
-  var currencyBtn = '<button class="tf-currency" data-act="open-menu" data-menu="form-currency" aria-label="Валюта">'
-    + '<span>' + esc(symbol(cur)) + '</span><span class="chev">' + icon('arrow_drop_down') + '</span></button>';
-  var rateRows = '';
-  if (cur !== 'RUB') {
-    var rate = CURRENCY_RATES[cur] || 1;
-    rateRows = '<div class="tf-rate">Курс: 1 ' + esc(symbol(cur)) + ' = ' + esc(fmtMoney(rate)) + '</div>';
-    if (total > 0) rateRows += '<div class="tf-rate">В рублях: ' + esc(fmtMoney(total * rate)) + '</div>';
-  }
+  var currencyBtn = '<button class="tf-currency" data-act="form-pick" data-pick="currency" aria-label="Валюта">'
+    + '<span>' + esc(symbol(cur)) + '</span></button>';
+  var rateCol = amountRateColHTML(cur, total);
   var line = f.lines.length === 1 ? f.lines[0] : null;
   if (line) {
-    h += '<div class="card tf-amount-card"><div class="tf-amount-label">Сумма</div>'
-      + '<div class="tf-amount-row">' + currencyBtn
+    h += '<div class="card tf-amount-card"><div class="tf-amount-row">' + currencyBtn
       + '<input id="f-amount" data-input="line-amount" data-line="' + esc(line.key) + '" inputmode="text" autocomplete="off" value="' + esc(line.amount || '') + '">'
-        + '</div>'
-      + rateRows + '</div>';
+        + rateCol + '</div></div>';
   } else {
-    h += '<div class="card tf-amount-card"><div class="tf-amount-label">Сумма</div>'
-      + '<div class="tf-amount-row">' + currencyBtn
-      + '<span class="tf-amount-total tnum" data-total="1">' + esc(fmtAmountNumber(total, cur)) + '</span></div>'
-      + rateRows + '</div>';
+    h += '<div class="card tf-amount-card"><div class="tf-amount-row">' + currencyBtn
+      + '<span class="tf-amount-total tnum" data-total="1">' + esc(fmtAmountNumber(total, cur)) + '</span>'
+      + rateCol + '</div></div>';
   }
-  h += '<div class="tf-select" data-act="open-menu" data-menu="account">'
-    + '<span class="ico">' + oicon('arrow_upward') + '</span>'
+  h += '<div class="tf-select" data-act="form-pick" data-pick="account">'
+    + '<span class="ico">' + oicon('credit_card') + '</span>'
     + '<span class="main">' + (acc ? '<span class="value">' + esc(acc.name) + '</span>' : '')
-    + '<span class="label">Со счёта</span></span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
-  h += '<div class="tf-select" data-act="open-menu" data-menu="category">'
+    + '</span>'
+    + '</div>';
+  h += '<div class="tf-select" data-act="form-pick" data-pick="category">'
     + '<span class="ico">' + oicon(catIcon) + '</span>'
     + '<span class="main">' + (catName ? '<span class="value">' + esc(catName) + '</span>' : '')
-    + '<span class="label">На категорию</span></span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
+    + '</span>'
+    + '</div>';
   h += '<div><div class="tf-field-label">Дата</div>'
     + '<div class="tf-field sel" data-act="form-date-open">'
     + '<span class="ico">' + icon('calendar_month') + '</span>'
     + '<span class="val">' + esc(fmtDateLong(f.date)) + '</span>'
     + '<span class="tf-toggle" data-act="form-date-toggle">' + (f.date === TODAY ? 'Вчера' : 'Сегодня') + '</span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div></div>';
+    + '</div></div>';
   if (f.mode === 'new') h += renderReceiptBlockHTML(f);
   h += renderLinesBlockHTML(f);
   var tagNames = selectedTagNames(f);
   h += '<div><div class="tf-field-label">Метки</div>'
-    + '<div class="tf-field sel" data-act="open-menu" data-menu="tags">'
+    + '<div class="tf-field sel" data-act="form-pick" data-pick="tags">'
     + '<span class="ico">' + oicon('sell') + '</span>'
-    + '<span class="val' + (tagNames.length ? '' : ' ph') + '">' + esc(tagNames.length ? tagNames.join(', ') : 'Не выбрано') + '</span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div></div>';
+    + tagFieldValueHTML(tagNames)
+    + '</div></div>';
   var mismatch = f.lines.length && f.receipt && Math.abs(total - f.receipt.total) > 0.01;
   h += '<div id="form-mismatch" class="err-text"' + (mismatch ? '' : ' style="display:none"') + '>Сумма строк не совпадает с итогом чека — какая-то позиция пропущена.</div>';
   if (f.error) h += '<div class="err-text">' + esc(f.error) + '</div>';
@@ -1455,7 +2294,7 @@ function renderReceiptBlockHTML(f) {
       + (f.receiptRetryable !== false ? '<button class="btn text tf-action" data-act="form-receipt-retry">Повторить</button>' : '')
       + '</div>';
   } else if (r.demo) {
-    h += '<div class="receipt-demo">Демо-позиции: токен proverkacheka не задан (сборка без прокси).</div>';
+    h += '<div class="receipt-demo">Демо-позиции: сборка без проверки чеков на сервере.</div>';
   }
   h += '</div>';
   return h;
@@ -1465,11 +2304,17 @@ function renderLinesBlockHTML(f) {
   var showAmount = f.lines.length > 1;
   var canEdit = (f.mode === 'new' || !!f.splitId) && f.kind !== 'transfer';
   var canRemove = canEdit && f.lines.length > 1;
-  var h = '<div class="section-header">Позиции</div>';
+  var h = '';
   f.lines.forEach(function (line) {
     var path = formCategoryLabel(f, line);
-    h += '<div class="line-block"><div class="line-actions">';
-    h += '<div class="tf-select line-cat" data-act="open-menu" data-menu="line-category" data-line="' + esc(line.key) + '"><span class="main"><span class="value">' + esc(path) + '</span><span class="label">Статья</span></span><span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
+    var lineCategory = findCategory(f.kind, line.categoryId || f.categoryId);
+    var lineIcon = lineCategory ? lineCategory.icon : 'receipt';
+    h += '<div class="line-block">';
+    h += '<div><div class="tf-field-label">Комментарий</div><div class="tf-field"><span class="ico">' + icon('notes') + '</span>'
+      + '<input data-input="line-comment" data-line="' + esc(line.key) + '" type="text" autocomplete="off" placeholder="Необязательно" value="' + esc(line.title) + '"></div></div>';
+    h += '<div class="line-actions">';
+    h += '<div class="line-cat-wrap"><div class="tf-field-label">Подкатегория</div>'
+      + '<div class="tf-select line-cat" data-act="form-pick" data-pick="line-category" data-line="' + esc(line.key) + '"><span class="ico">' + oicon(lineIcon) + '</span><span class="main"><span class="value">' + esc(path) + '</span></span></div></div>';
     if (showAmount) {
       h += '<div class="fgroup amount-col"><div class="tf-field-label">Сумма</div><div class="tf-field"><span class="pre">' + esc(symbol(f.currency || 'RUB')) + '</span><input data-input="line-amount" data-line="' + esc(line.key) + '" inputmode="text" autocomplete="off" value="' + esc(line.amount) + '"></div></div>';
     }
@@ -1477,8 +2322,6 @@ function renderLinesBlockHTML(f) {
       h += '<button class="remove-line" data-act="form-line-remove" data-line="' + esc(line.key) + '" title="Удалить">' + icon('close') + '</button>';
     }
     h += '</div>';
-    h += '<div><div class="tf-field-label">Комментарий</div><div class="tf-field"><span class="ico">' + icon('notes') + '</span>'
-      + '<input data-input="line-comment" data-line="' + esc(line.key) + '" type="text" autocomplete="off" placeholder="Необязательно" value="' + esc(line.title) + '"></div></div>';
     h += '</div>';
   });
   if (canEdit) {
@@ -1490,49 +2333,41 @@ function renderTransferFormHTML(f) {
   var acc = f.accountId ? findAccount(f.accountId) : null;
   var dst = f.destinationId ? findAccount(f.destinationId) : null;
   var cur = f.currency || (acc && acc.currency) || 'RUB';
-  var currencyBtn = '<button class="tf-currency" data-act="open-menu" data-menu="form-currency" aria-label="Валюта">'
-    + '<span>' + esc(symbol(cur)) + '</span><span class="chev">' + icon('arrow_drop_down') + '</span></button>';
+  var currencyBtn = '<button class="tf-currency" data-act="form-pick" data-pick="currency" aria-label="Валюта">'
+    + '<span>' + esc(symbol(cur)) + '</span></button>';
   var kinds = [{ k: 'expense', l: 'Расход' }, { k: 'income', l: 'Доход' }, { k: 'transfer', l: 'Перевод' }];
-  var h = '<div class="chips form-kinds">' + kinds.map(function (x) {
-    return '<button class="chip' + (f.kind === x.k ? ' sel' : '') + '" data-act="form-kind" data-kind="' + x.k + '">' + x.l + '</button>';
+  var h = '<div class="segmented form-kinds">' + kinds.map(function (x) {
+    return '<button class="seg-btn' + (f.kind === x.k ? ' sel' : '') + '" data-act="form-kind" data-kind="' + x.k + '">' + x.l + '</button>';
   }).join('') + '</div>';
-  var rateRows = '';
-  if (cur !== 'RUB') {
-    var rate = CURRENCY_RATES[cur] || 1;
-    rateRows = '<div class="tf-rate">Курс: 1 ' + esc(symbol(cur)) + ' = ' + esc(fmtMoney(rate)) + '</div>';
-    if (formTotal(f) > 0) rateRows += '<div class="tf-rate">В рублях: ' + esc(fmtMoney(formTotal(f) * rate)) + '</div>';
-  }
-  h += '<div class="card tf-amount-card"><div class="tf-amount-label">Сумма</div>'
-    + '<div class="tf-amount-row">' + currencyBtn
+  var rateCol = amountRateColHTML(cur, formTotal(f));
+  h += '<div class="card tf-amount-card"><div class="tf-amount-row">' + currencyBtn
     + '<input id="f-amount" data-input="amount" inputmode="text" autocomplete="off" value="' + esc(f.amount || '') + '">'
-    + '</div>'
-    + rateRows + '</div>';
-  h += '<div class="tf-select" data-act="open-menu" data-menu="account">'
-    + '<span class="ico">' + oicon('arrow_upward') + '</span>'
+    + rateCol + '</div></div>';
+  h += '<div class="tf-select" data-act="form-pick" data-pick="account">'
+    + '<span class="ico">' + oicon('credit_card') + '</span>'
     + '<span class="main">' + (acc ? '<span class="value">' + esc(acc.name) + '</span>' : '')
-    + '<span class="label">Со счёта (из)</span></span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
-  h += '<div class="tf-select" data-act="open-menu" data-menu="destination">'
-    + '<span class="ico">' + oicon('arrow_downward') + '</span>'
+    + '</span>'
+    + '</div>';
+  h += '<div class="tf-select" data-act="form-pick" data-pick="destination">'
+    + '<span class="ico">' + oicon('credit_card') + '</span>'
     + '<span class="main">' + (dst ? '<span class="value">' + esc(dst.name) + '</span>' : '')
-    + '<span class="label">На счёт (в)</span></span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
+    + '</span>'
+    + '</div>';
   var tagNames = selectedTagNames(f);
   h += '<div><div class="tf-field-label">Дата</div>'
     + '<div class="tf-field sel" data-act="form-date-open">'
     + '<span class="ico">' + icon('calendar_month') + '</span>'
     + '<span class="val">' + esc(fmtDateLong(f.date)) + '</span>'
     + '<span class="tf-toggle" data-act="form-date-toggle">' + (f.date === TODAY ? 'Вчера' : 'Сегодня') + '</span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div></div>';
+    + '</div></div>';
   h += '<div><div class="tf-field-label">Комментарий</div>'
     + '<div class="tf-field"><span class="ico">' + icon('notes') + '</span>'
     + '<input id="f-desc" data-input="desc" type="text" autocomplete="off" placeholder="Необязательно" value="' + esc(f.description) + '"></div></div>';
   h += '<div><div class="tf-field-label">Метки</div>'
-    + '<div class="tf-field sel" data-act="open-menu" data-menu="tags">'
+    + '<div class="tf-field sel" data-act="form-pick" data-pick="tags">'
     + '<span class="ico">' + oicon('sell') + '</span>'
-    + '<span class="val' + (tagNames.length ? '' : ' ph') + '">' + esc(tagNames.length ? tagNames.join(', ') : 'Не выбрано') + '</span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div></div>';
-  h += '<div class="tf-note"><span class="ico">' + oicon('info') + '</span><span>Перевод между своими счетами не меняет общий баланс.</span></div>';
+    + tagFieldValueHTML(tagNames)
+    + '</div></div>';
   if (f.error) h += '<div class="err-text">' + esc(f.error) + '</div>';
   var disabled = f.saving || f.receiptState === 'loading';
   h += '<button class="btn filled block tf-cta' + (f.saving ? ' loading' : '') + '" data-act="form-save"' + (disabled ? ' disabled' : '') + '>Сохранить перевод</button>';
@@ -1542,56 +2377,47 @@ function renderIncomeFormHTML(f) {
   var acc = f.accountId ? findAccount(f.accountId) : null;
   var cat = f.categoryId ? findCategory('income', f.categoryId) : null;
   var kinds = [{ k: 'expense', l: 'Расход' }, { k: 'income', l: 'Доход' }, { k: 'transfer', l: 'Перевод' }];
-  var h = '<div class="chips form-kinds">' + kinds.map(function (x) {
-    return '<button class="chip' + (f.kind === x.k ? ' sel' : '') + '" data-act="form-kind" data-kind="' + x.k + '">' + x.l + '</button>';
+  var h = '<div class="segmented form-kinds">' + kinds.map(function (x) {
+    return '<button class="seg-btn' + (f.kind === x.k ? ' sel' : '') + '" data-act="form-kind" data-kind="' + x.k + '">' + x.l + '</button>';
   }).join('') + '</div>';
   var total = formTotal(f);
   var cur = f.currency || 'RUB';
-  var currencyBtn = '<button class="tf-currency" data-act="open-menu" data-menu="form-currency" aria-label="Валюта">'
-    + '<span>' + esc(symbol(cur)) + '</span><span class="chev">' + icon('arrow_drop_down') + '</span></button>';
-  var rateRows = '';
-  if (cur !== 'RUB') {
-    var rate = CURRENCY_RATES[cur] || 1;
-    rateRows = '<div class="tf-rate">Курс: 1 ' + esc(symbol(cur)) + ' = ' + esc(fmtMoney(rate)) + '</div>';
-    if (total > 0) rateRows += '<div class="tf-rate">В рублях: ' + esc(fmtMoney(total * rate)) + '</div>';
-  }
+  var currencyBtn = '<button class="tf-currency" data-act="form-pick" data-pick="currency" aria-label="Валюта">'
+    + '<span>' + esc(symbol(cur)) + '</span></button>';
+  var rateCol = amountRateColHTML(cur, total);
   var line = f.lines.length === 1 ? f.lines[0] : null;
   if (line) {
-    h += '<div class="card tf-amount-card"><div class="tf-amount-label">Сумма</div>'
-      + '<div class="tf-amount-row">' + currencyBtn
+    h += '<div class="card tf-amount-card"><div class="tf-amount-row">' + currencyBtn
       + '<input id="f-amount" data-input="line-amount" data-line="' + esc(line.key) + '" inputmode="text" autocomplete="off" value="' + esc(line.amount || '') + '">'
-        + '</div>'
-      + rateRows + '</div>';
+        + rateCol + '</div></div>';
   } else if (f.lines.length > 1) {
-    h += '<div class="card tf-amount-card"><div class="tf-amount-label">Сумма</div>'
-      + '<div class="tf-amount-row">' + currencyBtn
-      + '<span class="tf-amount-total tnum" data-total="1">' + esc(fmtAmountNumber(total, cur)) + '</span></div>'
-      + rateRows + '</div>';
+    h += '<div class="card tf-amount-card"><div class="tf-amount-row">' + currencyBtn
+      + '<span class="tf-amount-total tnum" data-total="1">' + esc(fmtAmountNumber(total, cur)) + '</span>'
+      + rateCol + '</div></div>';
   } else {
-    h += '<div class="card tf-amount-card"><div class="tf-amount-label">Сумма</div>'
-      + '<div class="tf-amount-row">' + currencyBtn
-      + '<input id="f-amount" data-input="amount" inputmode="text" autocomplete="off" value="' + esc(f.amount || '') + '"></div>'
-      + rateRows + '</div>';
+    h += '<div class="card tf-amount-card"><div class="tf-amount-row">' + currencyBtn
+      + '<input id="f-amount" data-input="amount" inputmode="text" autocomplete="off" value="' + esc(f.amount || '') + '">'
+      + rateCol + '</div></div>';
   }
   var catName = cat ? cat.name : '';
   var catIcon = cat ? cat.icon : 'payments';
   var accName = acc ? acc.name : '';
-  h += '<div class="tf-select" data-act="open-menu" data-menu="category">'
+  h += '<div class="tf-select" data-act="form-pick" data-pick="category">'
     + '<span class="ico">' + oicon(catIcon) + '</span>'
     + '<span class="main">' + (catName ? '<span class="value">' + esc(catName) + '</span>' : '')
-    + '<span class="label">С категории</span></span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
-  h += '<div class="tf-select" data-act="open-menu" data-menu="account">'
-    + '<span class="ico">' + oicon('arrow_downward') + '</span>'
+    + '</span>'
+    + '</div>';
+  h += '<div class="tf-select" data-act="form-pick" data-pick="account">'
+    + '<span class="ico">' + oicon('credit_card') + '</span>'
     + '<span class="main">' + (accName ? '<span class="value">' + esc(accName) + '</span>' : '')
-    + '<span class="label">На счёт</span></span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div>';
+    + '</span>'
+    + '</div>';
   h += '<div><div class="tf-field-label">Дата</div>'
     + '<div class="tf-field sel" data-act="form-date-open">'
     + '<span class="ico">' + icon('calendar_month') + '</span>'
     + '<span class="val">' + esc(fmtDateLong(f.date)) + '</span>'
     + '<span class="tf-toggle" data-act="form-date-toggle">' + (f.date === TODAY ? 'Вчера' : 'Сегодня') + '</span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div></div>';
+    + '</div></div>';
   if (!(f.lines.length && f.splitId)) {
     h += '<div><div class="tf-field-label">Комментарий</div>'
       + '<div class="tf-field"><span class="ico">' + icon('notes') + '</span>'
@@ -1602,18 +2428,34 @@ function renderIncomeFormHTML(f) {
   }
   var tagNames = selectedTagNames(f);
   h += '<div><div class="tf-field-label">Метки</div>'
-    + '<div class="tf-field sel" data-act="open-menu" data-menu="tags">'
+    + '<div class="tf-field sel" data-act="form-pick" data-pick="tags">'
     + '<span class="ico">' + oicon('sell') + '</span>'
-    + '<span class="val' + (tagNames.length ? '' : ' ph') + '">' + esc(tagNames.length ? tagNames.join(', ') : 'Не выбрано') + '</span>'
-    + '<span class="chev">' + icon('keyboard_arrow_right') + '</span></div></div>';
+    + tagFieldValueHTML(tagNames)
+    + '</div></div>';
   if (f.error) h += '<div class="err-text">' + esc(f.error) + '</div>';
   var disabled = f.saving || f.receiptState === 'loading';
   h += '<button class="btn filled block tf-save' + (f.saving ? ' loading' : '') + '" data-act="form-save"' + (disabled ? ' disabled' : '') + '>Сохранить доход</button>';
   return h;
 }
+function formKindOrder(kind) {
+  if (kind === 'income') return 1;
+  if (kind === 'transfer') return 2;
+  return 0;
+}
+function nextFormKind(kind) {
+  if (kind === 'expense') return 'income';
+  if (kind === 'income') return 'transfer';
+  return null;
+}
+function previousFormKind(kind) {
+  if (kind === 'transfer') return 'income';
+  if (kind === 'income') return 'expense';
+  return null;
+}
 function setFormKind(kind) {
   var f = state.form;
   if (!f || f.kind === kind) return;
+  var oldKind = f.kind;
   var total = formTotal(f);
   f.kind = kind; f.error = null;
   if (kind === 'transfer') {
@@ -1633,6 +2475,12 @@ function setFormKind(kind) {
     f.lines = f.lines.map(function (l) { return Object.assign({}, l, { categoryId: '', subcategoryId: '' }); });
   }
   renderForm();
+  var host = $('#form-content');
+  if (host) {
+    host.classList.remove('kind-in-left', 'kind-in-right');
+    void host.offsetWidth;
+    host.classList.add(formKindOrder(kind) > formKindOrder(oldKind) ? 'kind-in-left' : 'kind-in-right');
+  }
 }
 function startReceiptScan() {
   var f = state.form;
@@ -1650,8 +2498,8 @@ function startReceiptScan() {
     f.date = f.receipt.date || f.date;
     if (!f.description) f.description = f.receipt.shop;
     f.lines = [
-      { key: 'line-1', title: 'Молоко 3,2%', categoryId: 'c1', subcategoryId: 'Молочные продукты', amount: '1102,90' },
-      { key: 'line-2', title: 'Салфетки', categoryId: 'c21', subcategoryId: 'Бытовая химия', amount: '254,52' }
+      { key: 'line-1', title: 'Молоко 3,2%', categoryId: 'c1', subcategoryId: 'Молочные продукты', amount: '1102,9', fromReceipt: true },
+      { key: 'line-2', title: 'Салфетки', categoryId: 'c21', subcategoryId: 'Бытовая химия', amount: '254,52', fromReceipt: true }
     ];
     f.receiptState = 'ready';
     renderForm();
@@ -1662,6 +2510,8 @@ function clearReceipt() {
   if (!f) return;
   f.receipt = null; f.receiptState = 'none'; f.receiptFailure = null; f.receiptRetryable = true;
   f.error = null;
+  var kept = f.lines.filter(function (l) { return !l.fromReceipt; });
+  f.lines = kept.length ? kept : [{ key: 'line-1', title: '', categoryId: '', subcategoryId: '', amount: '' }];
   renderForm();
 }
 function addFormLine() {
@@ -1708,7 +2558,7 @@ function formFromRow(row, parent, partId) {
   } else {
     var list = f.kind === 'income' ? INCOMES : CATEGORIES;
     var catName = row.categoryName || '';
-    if (!catName && row.subtitle && row.subtitle !== '2 статьи') catName = row.subtitle;
+    if (!catName && row.subtitle && row.subtitle !== '2 категории') catName = row.subtitle;
     var cat = list.filter(function (c) { return c.name === catName; })[0];
     if (cat) f.categoryId = cat.id;
     else {
@@ -1909,12 +2759,13 @@ function openSheet(type, payload) {
   syncPanelActive();
 }
 function closeSheetNow() {
+  var wasSecurity = !!(state.sheet && state.sheet.type === 'security');
   state.sheetOpen = false;
   state.sheet = null;
   state.tx.sheetRowId = null;
+  if (wasSecurity) state.invest.securityId = null;
   $('#scrim').classList.remove('open');
   $('#sheet').classList.remove('open');
-  closeMenu();
   syncPanelActive();
 }
 function findRow(id) { return TX.filter(function (r) { return r.id === id; })[0] || null; }
@@ -1938,11 +2789,131 @@ function openAccountSheet(id) {
   var acc = ACCOUNTS.filter(function (a) { return a.id === id; })[0];
   if (!acc) return;
   state.qaSheetAccount = id;
-  state.qaAccountEditing = false;
   state.qaDraft = null;
   state.qaPager = 0;
   openSheet('account', { accountId: id });
   syncPanelActive();
+}
+function openNewAccountScreen() {
+  closeSheetNow(); closeDialog();
+  var icons = tbAccountIcons();
+  state.qaDraft = {
+    name: '', kind: 'card', icon: icons.length ? icons[0].id : '', currency: 'RUB',
+    balanceText: '0', includeInBalance: true, showInReport: true,
+    nameError: false, balanceError: false
+  };
+  state.screen = 'new-account';
+  var el = $('#scr-new-account');
+  el.classList.remove('leaving');
+  el.classList.add('active', 'entering');
+  $('#toolbar-zone').classList.add('hidden');
+  renderNewAccountScreen();
+  syncPanelActive();
+  setTimeout(function () { el.classList.remove('entering'); }, 260);
+}
+function closeNewAccountScreen() {
+  var el = $('#scr-new-account');
+  el.classList.remove('entering');
+  el.classList.add('leaving');
+  state.qaDraft = null;
+  state.screen = 'quickadd';
+  state.tab = 'quickadd';
+  $('#toolbar-zone').classList.remove('hidden');
+  $$('#ftoolbar .tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === 'quickadd'); });
+  syncPanelActive();
+  setTimeout(function () { el.classList.remove('leaving', 'active'); }, 250);
+  renderQuickAdd();
+}
+function renderNewAccountScreen() {
+  var host = $('#newacct-content');
+  if (host) host.innerHTML = newAccountScreenHTML();
+  initAccountIconGrid();
+}
+function renderAccountDraft() {
+  if (state.screen === 'new-account') renderNewAccountScreen();
+  else if (state.screen === 'account-edit') renderAccountEditScreen();
+  else renderSheet();
+}
+function openAccountEdit(id) {
+  var targetId = id || state.qaSheetAccount;
+  var acc = ACCOUNTS.filter(function (a) { return a.id === targetId; })[0];
+  if (!acc) return;
+  state.qaSheetAccount = targetId;
+  state.qaDraft = {
+    name: acc.name, kind: acc.kind, icon: acc.icon, currency: acc.currency,
+    balanceText: formatAmountInput(acc.balance), includeInBalance: acc.inBalance,
+    showInReport: acc.showInReport,
+    nameError: false, balanceError: false
+  };
+  closeSheetNow(); closeDialog();
+  state.screen = 'account-edit';
+  var el = $('#scr-account-edit');
+  el.classList.remove('leaving');
+  el.classList.add('active', 'entering');
+  $('#toolbar-zone').classList.add('hidden');
+  renderAccountEditScreen();
+  syncPanelActive();
+  setTimeout(function () { el.classList.remove('entering'); }, 260);
+}
+function closeAccountEditScreen() {
+  var el = $('#scr-account-edit');
+  el.classList.remove('entering');
+  el.classList.add('leaving');
+  state.qaDraft = null;
+  state.screen = 'quickadd';
+  state.tab = 'quickadd';
+  $('#toolbar-zone').classList.remove('hidden');
+  $$('#ftoolbar .tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === 'quickadd'); });
+  syncPanelActive();
+  setTimeout(function () { el.classList.remove('leaving', 'active'); }, 250);
+  renderQuickAdd();
+}
+function renderAccountEditScreen() {
+  var host = $('#acct-edit-content');
+  if (host) host.innerHTML = accountEditScreenHTML();
+  initAccountIconGrid();
+}
+function openNewCategoryScreen(kind) {
+  closeSheetNow(); closeDialog();
+  var icons = tbScopeIcons(kind);
+  // Нейтральная иконка по умолчанию — «Другое» (MoreHoriz); иначе первая из набора.
+  var defaultIcon = icons.filter(function (ic) { return ic.iconName === 'MoreHoriz'; })[0] || icons[0];
+  state.qaNewCategory = {
+    kind: kind,
+    name: '',
+    icon: defaultIcon ? defaultIcon.id : '',
+    nameError: false
+  };
+  state.screen = 'new-category';
+  var el = $('#scr-new-category');
+  el.classList.remove('leaving');
+  el.classList.add('active', 'entering');
+  $('#toolbar-zone').classList.add('hidden');
+  renderNewCategoryScreen();
+  syncPanelActive();
+  setTimeout(function () { el.classList.remove('entering'); }, 260);
+}
+function closeNewCategoryScreen() {
+  var el = $('#scr-new-category');
+  el.classList.remove('entering');
+  el.classList.add('leaving');
+  state.qaNewCategory = null;
+  state.screen = 'quickadd';
+  state.tab = 'quickadd';
+  $('#toolbar-zone').classList.remove('hidden');
+  $$('#ftoolbar .tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === 'quickadd'); });
+  syncPanelActive();
+  setTimeout(function () { el.classList.remove('leaving', 'active'); }, 250);
+  renderQuickAdd();
+}
+function renderNewCategoryScreen() {
+  var d = state.qaNewCategory;
+  if (!d) return;
+  var title = $('#newcat-title');
+  if (title) title.textContent = d.kind === 'income' ? 'Новое поступление' : 'Новый расход';
+  var host = $('#newcat-content');
+  if (host) host.innerHTML = categoryNewScreenHTML();
+  initAccountIconGrid();
 }
 function openTransactionSheet(rowId) {
   state.tx.sheetRowId = rowId;
@@ -1991,7 +2962,7 @@ function txSheetHTML(row) {
     if (row.account) h += kv('Счёт', esc(row.account));
     if (row.destination) h += kv('Счёт зачисления', esc(row.destination));
     if (row.tags && row.tags.length) {
-      h += '<div class="spacer-8"></div><div class="hint">Метки</div><div class="sheet-tags">' + row.tags.map(function (t) { return '#' + esc(t); }).join(' · ') + '</div>';
+      h += '<div class="spacer-8"></div><div class="hint">Метки</div><div class="sheet-tags tag-chips">' + tagChipItems(row.tags.map(function (t) { return '#' + t; })) + '</div>';
     }
     if (row.comment) {
       h += '<div class="spacer-8"></div><div class="hint">Комментарий</div><div style="font-size:14px;line-height:20px;margin-top:4px">' + esc(row.comment) + '</div>';
@@ -2041,47 +3012,13 @@ function opRowHTML(r, accName) {
 function accountSheetHTML() {
   var acc = ACCOUNTS.filter(function (a) { return a.id === state.qaSheetAccount; })[0];
   if (!acc) return '';
-  var editing = state.qaAccountEditing;
-  var d = state.qaDraft;
-  var color = editing && d ? d.color : acc.color;
-  var iconToken = editing && d ? d.icon : acc.icon;
-  var name = editing && d ? d.name : acc.name;
-  var balance = editing && d ? parseAmountInput(d.balanceText) : acc.balance;
-  var currency = editing && d ? d.currency : acc.currency;
-  var cur = (currency || 'RUB');
   var h = '<div class="acct-head">'
-    + '<div class="acct-avatar" style="--c:' + color + '">' + (iconToken ? sprite(iconToken) : oicon('credit_card')) + '</div>'
-    + '<div class="acct-info"><div class="acct-name">' + esc((name || '').trim() || 'Счёт') + '</div>'
-    + '<div class="acct-balance">' + esc(fmtMoney(balance == null ? acc.balance : balance, cur)) + '</div></div>'
-    + (editing ? '' : '<button class="icon-btn" data-act="acct-edit" title="Изменить">' + icon('edit') + '</button>')
+    + '<div class="acct-avatar" style="--c:var(--primary)">' + tbIconHtml(tbIcon(acc.icon)) + '</div>'
+    + '<div class="acct-info"><div class="acct-name">' + esc((acc.name || '').trim() || 'Счёт') + '</div>'
+    + '<div class="acct-balance">' + esc(fmtMoney(acc.balance, acc.currency || 'RUB')) + '</div></div>'
+    + '<button class="icon-btn acct-star' + (state.qaDefaultAccount === acc.id ? ' on' : '') + '" data-act="qa-star" data-id="' + esc(acc.id) + '" title="' + (state.qaDefaultAccount === acc.id ? 'Снять счёт по умолчанию' : 'Сделать счётом по умолчанию') + '" aria-label="' + (state.qaDefaultAccount === acc.id ? 'Снять счёт по умолчанию' : 'Сделать счётом по умолчанию') + '">' + icon('star') + '</button>'
+    + '<button class="icon-btn" data-act="acct-edit" title="Изменить">' + icon('edit') + '</button>'
     + '</div>';
-  if (editing && d) {
-    h += '<div class="acct-sec"></div>';
-    h += '<div class="fgroup"><div class="field-label">Название</div><div class="field' + (d.nameError ? ' error' : '') + '"><input data-input="acct-name" type="text" value="' + esc(d.name) + '" autocomplete="off"></div></div>';
-    if (d.nameError) h += '<div class="err-text" style="margin-top:4px">Введите название счёта</div>';
-    h += '<div class="spacer-8"></div>';
-    var icons = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12', 'b13', 'b14', 'b15'];
-    var colorNames = ['Зелёный', 'Синий', 'Розовый', 'Жёлтый', 'Фиолетовый', 'Голубой', 'Оранжевый', 'Серый'];
-    var iconPage = '<div class="icon-grid">' + icons.map(function (t) {
-      return '<button class="icon-cell' + (d.icon === t ? ' on' : '') + '" data-act="acct-icon" data-token="' + t + '" title="Иконка ' + t + '">' + sprite(t) + '</button>';
-    }).join('') + '</div>';
-    var colorPage = '<div class="color-grid">' + FALLBACK_PALETTE.map(function (c, i) {
-      return '<button class="color-cell' + (String(d.color).toUpperCase() === c.toUpperCase() ? ' on' : '') + '" data-act="acct-color" data-color="' + c + '" title="' + colorNames[i] + '"><span class="swatch" style="background:' + c + '"></span></button>';
-    }).join('') + '</div>';
-    h += '<div class="acct-pager" id="acct-pager"><div class="acct-page">' + iconPage + '</div><div class="acct-page">' + colorPage + '</div></div>';
-    h += '<div class="ck-dots" id="acct-dots" style="margin-top:4px"><i data-act="acct-page" data-page="0"></i><i data-act="acct-page" data-page="1"></i></div>';
-    h += '<div class="spacer-8"></div>';
-    h += '<div class="pair">'
-      + '<div class="fgroup"><div class="field-label">Валюта</div><div class="field sel" data-act="open-menu" data-menu="currency"><span class="val">' + cur + ' · ' + symbol(cur) + '</span><span class="trail">' + icon('arrow_drop_down') + '</span></div></div>'
-      + '<div class="fgroup"><div class="field-label">Баланс текущего счета</div><div class="field' + (d.balanceError ? ' error' : '') + '"><span class="pre" style="font-size:14px;font-weight:400">' + symbol(cur) + ' </span><input data-input="acct-balance" inputmode="decimal" value="' + esc(d.balanceText) + '" autocomplete="off"></div></div>'
-      + '</div>';
-    if (d.balanceError) h += '<div class="err-text" style="margin-top:4px">Введите корректный баланс</div>';
-    h += '<div class="spacer-4"></div>';
-    h += '<div class="switch-row"><div class="sw-main"><div class="sw-t">Учитывать в балансе</div></div>' + switchHTML(!!d.includeInBalance, 'acct-inbalance') + '</div>';
-    h += '<div class="spacer-8"></div>';
-    h += '<div class="sheet-actions"><button class="btn outlined" data-act="acct-cancel">Отмена</button><button class="btn filled" data-act="acct-save">Сохранить</button></div>';
-    return h;
-  }
   var groups = accountOps(acc.name);
   var opsCount = 0;
   var opsHTML = '';
@@ -2095,6 +3032,10 @@ function accountSheetHTML() {
     });
   });
   h += '<div class="acct-sec"></div>';
+  h += '<div class="divider"></div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="acct-recent-title">Последние операции</div>';
+  h += '<div class="spacer-8"></div>';
   if (!groups.length) {
     h += '<div class="state-block" style="padding:16px 0"><div>За текущий месяц операций нет.</div></div>';
   } else {
@@ -2103,20 +3044,134 @@ function accountSheetHTML() {
   h += '<div class="spacer-8"></div><button class="btn text block" data-act="acct-show-all">Показать все операции</button>';
   return h;
 }
-function initAccountPager() {
-  var pager = $('#acct-pager');
+/* Экран нового счёта (отдельное окно): те же поля, что у правки, но без «Последних операций»
+   и звезды; после сохранения счёт добавляется в конец блока «Счета» перед плюс-плиткой. */
+function newAccountScreenHTML() {
+  var d = state.qaDraft;
+  if (!d) return '';
+  var cur = d.currency || 'RUB';
+  var h = '<div>';
+  h += '<div class="fgroup"><div class="field-label">Название</div><div class="field' + (d.nameError ? ' error' : '') + '"><input data-input="acct-name" type="text" value="' + esc(d.name) + '" autocomplete="off"></div></div>';
+  if (d.nameError) h += '<div class="err-text" style="margin-top:4px">Введите название счёта</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="fgroup"><div class="field-label">Тип счёта</div><div class="field sel" data-act="form-pick" data-pick="account-kind"><span class="val">' + esc(accountKindLabel(d.kind)) + '</span></div></div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="fgroup"><div class="field-label">Иконка</div>'
+    + accountIconPagerHTML(d.icon)
+    + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="pair">'
+    + '<div class="fgroup"><div class="field-label">Валюта</div><div class="field sel" data-act="form-pick" data-pick="account-currency"><span class="val">' + cur + ' · ' + symbol(cur) + '</span></div></div>'
+    + '<div class="fgroup"><div class="field-label">Баланс текущего счета</div><div class="field' + (d.balanceError ? ' error' : '') + '"><span class="pre" style="font-size:14px;font-weight:400">' + symbol(cur) + ' </span><input data-input="acct-balance" inputmode="decimal" value="' + esc(d.balanceText) + '" autocomplete="off"></div></div>'
+    + '</div>';
+  if (d.balanceError) h += '<div class="err-text" style="margin-top:4px">Введите корректный баланс</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="switch-row"><div class="sw-main"><div class="sw-t">Учитывать в балансе</div></div>' + switchHTML(!!d.includeInBalance, 'acct-inbalance') + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="switch-row"><div class="sw-main"><div class="sw-t">Учитывать в отчётах</div></div>' + switchHTML(!!d.showInReport, 'acct-inreport') + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<button class="btn filled block tf-save" data-act="newacct-save">Сохранить</button>';
+  h += '</div>';
+  return h;
+}
+
+/* Экран правки счёта (отдельный экран, не шторка): те же поля, что у нового счёта,
+   с текущими значениями; «Назад» — в топбаре, «Сохранить» — внизу формы. */
+function accountEditScreenHTML() {
+  var d = state.qaDraft;
+  if (!d) return '';
+  var cur = d.currency || 'RUB';
+  var h = '<div>';
+  h += '<div class="fgroup"><div class="field-label">Название</div><div class="field' + (d.nameError ? ' error' : '') + '"><input data-input="acct-name" type="text" value="' + esc(d.name) + '" autocomplete="off"></div></div>';
+  if (d.nameError) h += '<div class="err-text" style="margin-top:4px">Введите название счёта</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="fgroup"><div class="field-label">Тип счёта</div><div class="field sel" data-act="form-pick" data-pick="account-kind"><span class="val">' + esc(accountKindLabel(d.kind)) + '</span></div></div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="fgroup"><div class="field-label">Иконка</div>'
+    + accountIconPagerHTML(d.icon)
+    + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="pair">'
+    + '<div class="fgroup"><div class="field-label">Валюта</div><div class="field sel" data-act="form-pick" data-pick="account-currency"><span class="val">' + cur + ' · ' + symbol(cur) + '</span></div></div>'
+    + '<div class="fgroup"><div class="field-label">Баланс текущего счета</div><div class="field' + (d.balanceError ? ' error' : '') + '"><span class="pre" style="font-size:14px;font-weight:400">' + symbol(cur) + ' </span><input data-input="acct-balance" inputmode="decimal" value="' + esc(d.balanceText) + '" autocomplete="off"></div></div>'
+    + '</div>';
+  if (d.balanceError) h += '<div class="err-text" style="margin-top:4px">Введите корректный баланс</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="switch-row"><div class="sw-main"><div class="sw-t">Учитывать в балансе</div></div>' + switchHTML(!!d.includeInBalance, 'acct-inbalance') + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="switch-row"><div class="sw-main"><div class="sw-t">Учитывать в отчётах</div></div>' + switchHTML(!!d.showInReport, 'acct-inreport') + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<button class="btn filled block tf-save" data-act="acct-save">Сохранить</button>';
+  h += '</div>';
+  return h;
+}
+
+/* Экран новой статьи (расход/поступление): в tb_category есть только имя, вид и иконка,
+   поэтому полей два — название и иконка из tb_icon с нужным SCOPES. */
+function categoryNewScreenHTML() {
+  var d = state.qaNewCategory;
+  if (!d) return '';
+  var h = '<div>';
+  h += '<div class="fgroup"><div class="field-label">Название</div><div class="field' + (d.nameError ? ' error' : '') + '"><input data-input="newcat-name" type="text" value="' + esc(d.name) + '" autocomplete="off"></div></div>';
+  if (d.nameError) h += '<div class="err-text" style="margin-top:4px">Введите название</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<div class="fgroup"><div class="field-label">Иконка</div>' + categoryIconPagerHTML(d.kind, d.icon) + '</div>';
+  h += '<div class="spacer-8"></div>';
+  h += '<button class="btn filled block tf-save" data-act="newcat-save">Сохранить</button>';
+  h += '</div>';
+  return h;
+}
+
+var ACCOUNT_ICON_COLUMNS = 5;
+var ACCOUNT_ICON_ROWS = 3;
+function iconPagerHTML(icons, selected, act) {
+  var perPage = ACCOUNT_ICON_COLUMNS * ACCOUNT_ICON_ROWS;
+  var pages = chunk(icons, perPage);
+  var selectedIndex = icons.findIndex(function (ic) { return ic.id === selected; });
+  var current = selectedIndex >= 0 ? Math.floor(selectedIndex / perPage) : 0;
+  var h = '<div class="acct-icon-pager" id="acct-icon-pager">';
+  pages.forEach(function (page) {
+    var cells = [];
+    for (var i = 0; i < perPage; i++) {
+      var ic = page[i];
+      cells.push(ic ? iconCellHTML(ic, selected, act) : '<span class="icon-cell" aria-hidden="true"></span>');
+    }
+    h += '<div class="acct-icon-page"><div class="icon-grid">' + cells.join('') + '</div></div>';
+  });
+  h += '</div>';
+  if (pages.length > 1) {
+    h += '<div class="acct-icon-dots" id="acct-icon-dots">';
+    pages.forEach(function (_, i) {
+      h += '<i' + (i === current ? ' class="on"' : '') + '></i>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
+function iconCellHTML(ic, selected, act) {
+  return '<button class="icon-cell' + (selected === ic.id ? ' on' : '')
+    + '" data-act="' + act + '" data-icon="' + esc(ic.id) + '" title="' + esc(ic.labelRu)
+    + '" aria-label="' + esc(ic.labelRu) + '">' + tbIconHtml(ic) + '</button>';
+}
+function accountIconPagerHTML(selected) { return iconPagerHTML(tbAccountIcons(), selected, 'acct-icon'); }
+function categoryIconPagerHTML(kind, selected) { return iconPagerHTML(tbScopeIcons(kind), selected, 'newcat-icon'); }
+function initAccountIconGrid() {
+  var pager = $('#acct-icon-pager');
   if (!pager) return;
-  var dots = $$('#acct-dots i');
-  var setPage = function (page) {
-    state.qaPager = page;
-    dots.forEach(function (d, i) { d.classList.toggle('on', i === page); });
-  };
-  setPage(state.qaPager || 0);
-  pager.scrollLeft = (state.qaPager || 0) * 420;
-  pager.addEventListener('scroll', function () {
-    var page = Math.round(pager.scrollLeft / 420);
-    if (page !== state.qaPager) setPage(Math.max(0, Math.min(1, page)));
-  }, { passive: true });
+  var dots = $('#acct-icon-dots');
+  var pages = pager.children;
+  var current = 0;
+  for (var i = 0; i < pages.length; i++) {
+    if (pages[i].querySelector('.icon-cell.on')) { current = i; break; }
+  }
+  function sync() {
+    if (!dots || !pager.clientWidth) return;
+    var page = Math.round(pager.scrollLeft / pager.clientWidth);
+    for (var k = 0; k < dots.children.length; k++) dots.children[k].classList.toggle('on', k === page);
+  }
+  pager.addEventListener('scroll', sync, { passive: true });
+  if (current > 0) pager.scrollLeft = current * pager.clientWidth;
+  sync();
 }
 function renderSheet() {
   var s = state.sheet;
@@ -2124,7 +3179,7 @@ function renderSheet() {
   var body = $('#sheet-body');
   if (s.type === 'account') {
     body.innerHTML = accountSheetHTML();
-    initAccountPager();
+    initAccountIconGrid();
   } else if (s.type === 'transaction') {
     var row = findRow(s.rowId);
     body.innerHTML = row ? txSheetHTML(row) : '';
@@ -2133,148 +3188,17 @@ function renderSheet() {
     body.innerHTML = t ? txSheetHTML(t.row) : '';
   } else if (s.type === 'day') {
     body.innerHTML = daySheetHTML(s.date);
+  } else if (s.type === 'form-picker') {
+    body.innerHTML = formPickerHTML();
+  } else if (s.type === 'invest-security') {
+    body.innerHTML = investSecurityPickerHTML();
+  } else if (s.type === 'security') {
+    body.innerHTML = investSecuritySheetHTML(s.secid);
   }
 }
 
 /* ============================================================
-   МЕНЮ (ExposedDropdownMenu)
-   ============================================================ */
-function openMenu(type, anchor, extra) {
-  state.menu = { type: type, anchor: anchor, extra: extra || {} };
-  renderMenu();
-}
-function closeMenu() {
-  state.menu = null;
-  var pop = $('#menu-pop');
-  if (pop) pop.classList.add('hidden');
-}
-function menuItems() {
-  var m = state.menu;
-  if (!m) return [];
-  var f = state.form;
-  if (m.type === 'account') return ACCOUNTS.map(function (a) { return { label: a.name, value: a.id, selected: f && f.accountId === a.id }; });
-  if (m.type === 'destination') return ACCOUNTS.map(function (a) { return { label: a.name, value: a.id, selected: f && f.destinationId === a.id }; });
-  if (m.type === 'category') {
-    var list = f && f.kind === 'income' ? INCOMES : CATEGORIES;
-    return list.map(function (c) { return { label: c.name, value: c.id, selected: f && f.categoryId === c.id }; });
-  }
-  if (m.type === 'line-category') {
-    var line = f ? findLine(f, m.extra.line) : null;
-    if (!line) return [];
-    if (f.kind === 'income') {
-      return INCOMES.map(function (c) {
-        return { label: c.name, value: 'cat:' + c.id, selected: (line.categoryId || f.categoryId) === c.id };
-      });
-    }
-    var currentId = line.categoryId || f.categoryId;
-    if (m.extra.browseAll) {
-      var mainCat = currentId ? findCategory('expense', currentId) : null;
-      var all = [{ label: mainCat ? mainCat.name : 'Назад', value: '__back__', head: true }];
-      CATEGORIES.forEach(function (c) {
-        all.push({ label: c.name, value: 'cat:' + c.id, selected: currentId === c.id });
-      });
-      return all;
-    }
-    var pickId = m.extra.pickCategoryId || currentId;
-    var cat = pickId ? findCategory('expense', pickId) : null;
-    var items = [{ label: 'Другая статья…', value: '__other__', head: true }, { sep: true }];
-    if (cat) {
-      items.push({ label: 'Без подкатегории', value: 'sub:', selected: !line.subcategoryId });
-      (SUBCATS[pickId] || []).forEach(function (s) {
-        items.push({ label: s, value: 'sub:' + s, selected: line.subcategoryId === s });
-      });
-    }
-    return items;
-  }
-  if (m.type === 'currency') {
-    var d = state.qaDraft || {};
-    return [['RUB', 'RUB · ₽'], ['EUR', 'EUR · €'], ['USD', 'USD · $']].map(function (x) {
-      return { label: x[1], value: x[0], selected: (d.currency || 'RUB') === x[0] };
-    });
-  }
-  if (m.type === 'form-currency') {
-    return [['RUB', 'Рубль'], ['USD', 'Доллар'], ['EUR', 'Евро']].map(function (x) {
-      return { label: x[1], value: x[0], selected: ((f && f.currency) || 'RUB') === x[0] };
-    });
-  }
-  if (m.type === 'tags') {
-    var sel = f ? f.selectedTags : {};
-    return TAGS.map(function (t) { return { label: t.name, value: t.id, selected: !!sel[t.id] }; });
-  }
-  return [];
-}
-function renderMenu() {
-  var m = state.menu;
-  var pop = $('#menu-pop');
-  if (!m || !m.anchor) { closeMenu(); return; }
-  var items = menuItems();
-  pop.innerHTML = items.map(function (it) {
-    if (it.sep) return '<div class="menu-sep"></div>';
-    return '<div class="menu-item' + (it.head ? ' head' : '') + '" data-act="menu-pick" data-value="' + esc(it.value) + '"><span class="mtxt">' + esc(it.label) + '</span>' + (it.selected ? '<span class="chk">' + icon('check') + '</span>' : '') + '</div>';
-  }).join('');
-  pop.classList.remove('hidden');
-  var phone = $('#phone');
-  var pr = phone.getBoundingClientRect();
-  var ar = m.anchor.getBoundingClientRect();
-  var scale = pr.width / 420;
-  var ax = (ar.left - pr.left) / scale;
-  var ay = (ar.bottom - pr.top) / scale + 4;
-  pop.style.minWidth = Math.max(140, ar.width / scale) + 'px';
-  pop.style.left = '0px';
-  pop.style.top = '0px';
-  var pw = pop.getBoundingClientRect().width / scale;
-  var ph = pop.getBoundingClientRect().height / scale;
-  var left = Math.min(Math.max(8, ax), 420 - pw - 8);
-  var top = ay;
-  if (top + ph > 872) top = Math.max(56, (ar.top - pr.top) / scale - ph - 4);
-  pop.style.left = left + 'px';
-  pop.style.top = top + 'px';
-}
-function menuPick(value) {
-  var m = state.menu;
-  if (!m) return;
-  var f = state.form;
-  if (m.type === 'account') { f.accountId = value; closeMenu(); renderForm(); }
-  else if (m.type === 'destination') { f.destinationId = value; closeMenu(); renderForm(); }
-  else if (m.type === 'category') { f.categoryId = value; f.customCategory = null; closeMenu(); renderForm(); }
-  else if (m.type === 'currency') { state.qaDraft.currency = value; closeMenu(); renderSheet(); }
-  else if (m.type === 'form-currency') { f.currency = value; closeMenu(); renderForm(); }
-  else if (m.type === 'line-category') {
-    var line = findLine(f, m.extra.line);
-    if (!line) { closeMenu(); return; }
-    if (value === '__other__') { m.extra.browseAll = true; renderMenu(); return; }
-    if (value === '__back__') { m.extra.browseAll = false; m.extra.pickCategoryId = null; renderMenu(); return; }
-    if (value.indexOf('sub:') === 0) {
-      var pickId = m.extra.pickCategoryId || line.categoryId || f.categoryId;
-      line.categoryId = pickId === f.categoryId ? '' : pickId;
-      line.subcategoryId = value.slice(4);
-      closeMenu(); renderForm();
-    } else if (value.indexOf('cat:') === 0) {
-      var cid = value.slice(4);
-      if (f.kind !== 'income' && (SUBCATS[cid] || []).length > 0) {
-        m.extra.pickCategoryId = cid;
-        m.extra.browseAll = false;
-        renderMenu();
-      } else {
-        line.categoryId = cid === f.categoryId ? '' : cid;
-        line.subcategoryId = '';
-        closeMenu(); renderForm();
-      }
-    }
-  } else if (m.type === 'tags') {
-    if (f.selectedTags[value]) delete f.selectedTags[value]; else f.selectedTags[value] = true;
-    renderMenu();
-    var tagField = document.querySelector('.tf-field[data-menu="tags"] .val');
-    if (tagField) {
-      var names = selectedTagNames(f);
-      tagField.textContent = names.length ? names.join(', ') : 'Не выбрано';
-      tagField.classList.toggle('ph', !names.length);
-    }
-  }
-}
-
-/* ============================================================
-   ДИАЛОГИ (M3 AlertDialog): подтверждение, дата, период, Google,
+   ДИАЛОГИ (M3 AlertDialog): подтверждение, дата, период,
    биометрия
    ============================================================ */
 function openConfirm(opts) {
@@ -2350,11 +3274,6 @@ function renderDialog() {
   } else if (d.type === 'biometric') {
     html = '<div class="d-title">Подключить отпечаток?</div><div class="d-text">Входите в приложение без ввода кода</div>'
       + '<div class="d-actions"><button class="btn dlg" data-act="dialog-cancel">Не сейчас</button><button class="btn dlg" data-act="dialog-confirm">Подключить</button></div>';
-  } else if (d.type === 'google') {
-    html = '<div class="d-title">Аккаунты Google</div><div style="display:flex;flex-direction:column;gap:2px;margin:0 0 8px -8px">'
-      + ['anton@gmail.com', 'a.ivanov@yandex.ru'].map(function (a) {
-        return '<button class="btn text" style="width:100%;justify-content:flex-start;text-transform:none;font-size:14px;font-weight:400;letter-spacing:0" data-act="google-pick" data-account="' + esc(a) + '">' + esc(a) + '</button>';
-      }).join('') + '</div><div class="d-actions"><button class="btn dlg" data-act="dialog-cancel">Отмена</button></div>';
   } else if (d.type === 'date') {
     box.className = 'dialog cal';
     html = renderDatePicker(d);
@@ -2371,16 +3290,66 @@ function renderLogin() {
   var l = state.login;
   var host = $('#login-content');
   var can = l.email.trim() !== '' && l.password !== '';
-  var h = '<div class="login-sub">Новый клиент с той же синхронизацией</div>';
-  h += '<div class="fgroup"><div class="field-label">Email</div><div class="field"><input id="login-email" data-input="login-email" type="email" autocomplete="off" spellcheck="false" value="' + esc(l.email) + '"></div></div>';
+  var h = '<div class="fgroup"><div class="field-label">Email</div><div class="field"><input id="login-email" data-input="login-email" type="email" autocomplete="off" spellcheck="false" value="' + esc(l.email) + '"></div></div>';
   h += '<div class="fgroup"><div class="field-label">Пароль</div><div class="field"><input id="login-pwd" data-input="login-pwd" type="' + (l.showPwd ? 'text' : 'password') + '" autocomplete="off" value="' + esc(l.password) + '">'
     + '<button class="field-ico-btn" data-act="login-pwd-toggle" title="Показать пароль">' + icon(l.showPwd ? 'visibility_off' : 'visibility') + '</button></div></div>';
   if (l.error) h += '<div class="err-text" id="login-err">' + esc(l.error) + '</div>';
   h += '<button class="btn filled block' + (l.loading ? ' loading' : '') + '" data-act="login-submit"' + ((!can || l.loading) ? ' disabled' : '') + '>Войти</button>';
-  h += '<div class="or-row"><div class="divider"></div><span>или</span><div class="divider"></div></div>';
-  h += '<button class="btn outlined block" data-act="login-google">Подставить аккаунт Google</button>';
-  h += '<div class="spacer-8"></div><div class="login-disclaimer">Вход выполняется в аккаунт procoins.ru. Кнопка Google только подставляет адрес почты — пароль от аккаунта ProCoins всё равно нужен.</div>';
+  h += '<button class="btn text block auth-link" data-act="login-register">Зарегистрироваться</button>';
   host.innerHTML = h;
+}
+function registerErrors() {
+  var r = state.register;
+  return {
+    email: (r.emailTouched || r.submitted) && r.email.trim() === '' ? 'Введите email' : '',
+    password: (r.passwordTouched || r.submitted) && r.password.length < 8 ? 'Пароль должен быть не короче 8 символов' : '',
+    confirm: (r.confirmTouched || r.submitted) && r.passwordConfirm !== r.password ? 'Пароли не совпадают' : ''
+  };
+}
+function errorDiv(id, message) {
+  return '<div class="err-text" id="' + id + '"' + (message ? '>' + esc(message) : ' style="display:none">') + '</div>';
+}
+function renderRegister() {
+  var r = state.register;
+  var host = $('#register-content');
+  var errors = registerErrors();
+  var h = '<div class="fgroup"><div class="field-label">Email</div><div class="field"><input id="register-email" data-input="register-email" type="email" autocomplete="off" spellcheck="false" value="' + esc(r.email) + '"></div></div>';
+  h += errorDiv('register-err-email', errors.email);
+  h += '<div class="fgroup"><div class="field-label">Пароль</div><div class="field"><input id="register-pwd" data-input="register-pwd" type="' + (r.showPwd ? 'text' : 'password') + '" autocomplete="off" value="' + esc(r.password) + '">'
+    + '<button class="field-ico-btn" data-act="register-pwd-toggle" title="' + (r.showPwd ? 'Скрыть пароль' : 'Показать пароль') + '">' + icon(r.showPwd ? 'visibility_off' : 'visibility') + '</button></div></div>';
+  h += errorDiv('register-err-password', errors.password);
+  h += '<div class="fgroup"><div class="field-label">Повторите пароль</div><div class="field"><input id="register-pwd2" data-input="register-pwd2" type="' + (r.showPwd2 ? 'text' : 'password') + '" autocomplete="off" value="' + esc(r.passwordConfirm) + '">'
+    + '<button class="field-ico-btn" data-act="register-pwd2-toggle" title="' + (r.showPwd2 ? 'Скрыть пароль' : 'Показать пароль') + '">' + icon(r.showPwd2 ? 'visibility_off' : 'visibility') + '</button></div></div>';
+  h += errorDiv('register-err-confirm', errors.confirm);
+  h += '<div class="fgroup"><div class="field-label">Имя (необязательно)</div><div class="field"><input id="register-name" data-input="register-name" type="text" autocomplete="off" value="' + esc(r.name) + '"></div></div>';
+  h += '<button class="btn filled block' + (r.loading ? ' loading' : '') + '" data-act="register-submit"' + (r.loading ? ' disabled' : '') + '>Зарегистрироваться</button>';
+  host.innerHTML = h;
+}
+function updateRegisterError() {
+  var errors = registerErrors();
+  [['register-err-email', errors.email], ['register-err-password', errors.password], ['register-err-confirm', errors.confirm]].forEach(function (pair) {
+    var el = $('#' + pair[0]);
+    if (!el) return;
+    el.textContent = pair[1];
+    el.style.display = pair[1] ? '' : 'none';
+  });
+}
+function submitRegister() {
+  var r = state.register;
+  if (r.loading || state.screen !== 'register') return;
+  r.submitted = true;
+  var errors = registerErrors();
+  if (errors.email || errors.password || errors.confirm) {
+    renderRegister();
+    return;
+  }
+  r.loading = true;
+  renderRegister();
+  setTimeout(function () {
+    r.loading = false;
+    if (state.screen !== 'register') return;
+    openPinSetup('quickadd', true);
+  }, 700);
 }
 function syncLoginSubmit() {
   var l = state.login;
@@ -2403,8 +3372,59 @@ function submitLogin() {
   setTimeout(function () {
     l.loading = false;
     if (state.screen !== 'login') return;
-    if (state.set.appLock) showLock(); else { state.tab = 'quickadd'; goTab('quickadd'); }
+    openPinSetup('quickadd', true);
   }, 700);
+}
+
+/* Общий каркас PIN-экранов (замок и создание кода): одна вёрстка и одни слоты,
+   поэтому подсказка, ошибка, кнопка и спиннер не двигают точки и клавиатуру. */
+var REJECT_HOLD_MILLIS = 400;
+var REJECT_ANIMATION_MILLIS = 580;
+
+function pinDotsHTML(filledCount, total, stage) {
+  var dots = '';
+  for (var i = 0; i < total; i++) {
+    var filled = i < filledCount;
+    dots += '<span class="d' + (filled ? ' filled' : '') + '" style="--i:' + i + '">'
+      + (filled ? '<i></i>' : '') + '</span>';
+  }
+  return '<div class="pin-dots' + (stage ? ' stage-' + stage : '') + '">'
+    + dots + '<span class="pin-spinner"></span></div>';
+}
+function pinKeypadHTML(o) {
+  var keypad = '<div class="keypad' + (o.disabled ? ' disabled' : '') + '">';
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach(function (d) {
+    keypad += '<button class="key" data-act="' + o.digitAct + '" data-digit="' + d + '">' + d + '</button>';
+  });
+  keypad += o.leftSlot || '<span class="key-slot"></span>';
+  keypad += '<button class="key" data-act="' + o.digitAct + '" data-digit="0">0</button>';
+  keypad += '<button class="key flat" data-act="' + o.backspaceAct + '" title="Удалить цифру">' + icon('backspace') + '</button>';
+  keypad += '</div>';
+  return keypad;
+}
+function pinScreenHTML(o) {
+  return '<div class="pin-col' + (o.colClass ? ' ' + o.colClass : '') + '">'
+    + '<div class="pin-hero">' + icon('lock') + '</div>'
+    + '<div class="pin-title">' + o.title + '</div>'
+    + '<div class="pin-sub">' + (o.subtitle || '') + '</div>'
+    + pinDotsHTML(o.filled, o.total, o.stage)
+    + '<div class="pin-err">' + o.error + '</div>'
+    + o.keypad
+    + '<div class="pin-footer">' + (o.footer || '') + '</div>'
+    + '</div>';
+}
+function rejectLock(l) {
+  setTimeout(function () {
+    if (state.lock !== l || state.screen !== 'lock') return;
+    setLockStage('reset');
+  }, REJECT_HOLD_MILLIS);
+  setTimeout(function () {
+    if (state.lock !== l || state.screen !== 'lock') return;
+    l.rejected = false;
+    l.entered = '';
+    l.stage = '';
+    renderLock();
+  }, REJECT_ANIMATION_MILLIS);
 }
 
 /* ============================================================
@@ -2412,63 +3432,71 @@ function submitLogin() {
    ============================================================ */
 function renderLock() {
   var l = state.lock;
-  var dots = '';
-  for (var i = 0; i < 4; i++) {
-    dots += '<span class="d' + (i < l.entered.length ? ' filled' : '') + (l.unlocking ? ' bio' : '') + '" style="--i:' + i + '"></span>';
-  }
-  var keypad = '<div class="keypad' + (l.unlocking ? ' disabled' : '') + '">';
-  ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach(function (d) {
-    keypad += '<button class="key" data-act="lock-digit" data-digit="' + d + '">' + d + '</button>';
+  var filled = l.unlocking ? 4 : l.entered.length;
+  $('#lock-content').innerHTML = pinScreenHTML({
+    title: 'Введите код',
+    subtitle: '',
+    filled: filled,
+    total: 4,
+    stage: l.stage,
+    error: esc(l.error),
+    keypad: pinKeypadHTML({
+      disabled: l.unlocking || l.rejected,
+      digitAct: 'lock-digit',
+      backspaceAct: 'lock-backspace',
+      leftSlot: '<button class="key bio" data-act="lock-bio" title="Разблокировать отпечатком">' + icon('fingerprint') + '</button>',
+    }),
+    footer: l.unlocking ? '' : '<button class="btn text" data-act="lock-forgot">Забыли код?</button>',
   });
-  keypad += '<button class="key bio" data-act="lock-bio" title="Разблокировать отпечатком">' + icon('fingerprint') + '</button>';
-  keypad += '<button class="key" data-act="lock-digit" data-digit="0">0</button>';
-  keypad += '<button class="key flat" data-act="lock-backspace" title="Удалить цифру">' + icon('backspace') + '</button>';
-  keypad += '</div>';
-  $('#lock-content').innerHTML = '<div class="pin-col">'
-    + '<div class="pin-hero">' + icon('lock') + '</div>'
-    + '<div class="pin-title">Введите код</div>'
-    + '<div class="pin-sub">Данные на этом устройстве защищены</div>'
-    + '<div class="pin-dots">' + dots + '<span class="pin-spinner"></span></div>'
-    + '<div class="pin-err">' + esc(l.error) + '</div>'
-    + keypad
-    + '<div class="pin-footer"><button class="btn text" data-act="lock-forgot">Забыли код?</button></div>'
-    + '</div>';
 }
 function lockDigit(d) {
   var l = state.lock;
-  if (l.unlocking || state.screen !== 'lock') return;
+  if (l.unlocking || l.rejected || state.screen !== 'lock') return;
   if (l.entered.length >= 4) return;
   l.entered += d;
   if (l.entered.length === 4) {
     if (l.entered === '1234') { startUnlock(); return; }
     l.attemptsLeft = Math.max(0, l.attemptsLeft - 1);
     l.error = 'Неверный код. Осталось попыток: ' + l.attemptsLeft;
-    l.entered = '';
+    l.rejected = true;
+    l.stage = 'reject';
     renderLock();
+    rejectLock(l);
     return;
   }
   renderLock();
 }
 function lockBackspace() {
   var l = state.lock;
-  if (l.unlocking || state.screen !== 'lock') return;
+  if (l.unlocking || l.rejected || state.screen !== 'lock') return;
   if (l.entered.length) { l.entered = l.entered.slice(0, -1); renderLock(); }
+}
+function setLockStage(stage) {
+  var dots = $('#lock-content .pin-dots');
+  if (dots) dots.classList.add('stage-' + stage);
+  if (state.lock) state.lock.stage = stage;
 }
 function startUnlock() {
   var l = state.lock;
-  if (l.unlocking || state.screen !== 'lock') return;
-  l.unlocking = true; l.error = '';
+  if (l.unlocking || l.rejected || state.screen !== 'lock') return;
+  l.unlocking = true; l.error = ''; l.stage = 'fill';
   renderLock();
+  // Таймлайн входа (задача #263): точки появляются цветом ввода с всплеском, перекрашиваются
+  // в success, сходятся в одну, точка сворачивается — на её месте индикатор загрузки.
+  var advance = function (stage, ms) {
+    setTimeout(function () {
+      if (state.lock === l && state.screen === 'lock') setLockStage(stage);
+    }, ms);
+  };
+  advance('tint', 200);
+  advance('merge', 480);
+  advance('collapse', 880);
   setTimeout(function () {
-    var dots = $('#lock-content .pin-dots');
-    if (dots) dots.classList.add('merging');
-  }, 80);
-  setTimeout(function () {
-    if (state.screen !== 'lock') return;
-    state.lock = { entered: '', error: '', attemptsLeft: 5, unlocking: false, merging: false };
+    if (state.lock !== l || state.screen !== 'lock') return;
+    state.lock = { entered: '', error: '', attemptsLeft: 5, unlocking: false, stage: '', rejected: false };
     state.tab = 'quickadd';
     goTab('quickadd');
-  }, 1050);
+  }, 1260);
 }
 
 /* ============================================================
@@ -2481,30 +3509,32 @@ function renderPinSetup() {
   var creating = p.step === 'create';
   var confirming = p.step === 'confirm';
   var saving = p.step === 'saving';
-  var title = creating ? 'Создайте код' : 'Повторите код';
-  var sub = creating ? '4 цифры. Код хранится только на этом устройстве — на сервере его нет.' : 'Введите тот же код ещё раз, чтобы не ошибиться';
-  var dots = '';
-  for (var i = 0; i < 4; i++) dots += '<span class="d' + (i < p.entered.length ? ' filled' : '') + '" style="--i:' + i + '"></span>';
-  var keypad = '<div class="keypad' + (saving ? ' disabled' : '') + '">';
-  ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach(function (d) {
-    keypad += '<button class="key" data-act="pinsetup-digit" data-digit="' + d + '">' + d + '</button>';
-  });
-  keypad += '<span style="width:64px;height:64px"></span>';
-  keypad += '<button class="key" data-act="pinsetup-digit" data-digit="0">0</button>';
-  keypad += '<button class="key flat" data-act="pinsetup-backspace" title="Удалить цифру">' + icon('backspace') + '</button>';
-  keypad += '</div>';
+  var back = $('#scr-pinsetup .pin-back');
+  var skipBtn = $('#pinsetup-skip');
+  if (back) back.style.display = state.pinSkip ? 'none' : '';
+  if (skipBtn) {
+    skipBtn.style.display = state.pinSkip ? '' : 'none';
+    skipBtn.disabled = saving;
+  }
+  var title = creating ? 'Введите 4 цифры' : 'Введите код ещё раз';
   var footer = '';
   if (saving) footer = '<div class="pin-saving"><span class="mini-spinner"></span><span class="cap">Сохраняем код…</span></div>';
   else if (confirming) footer = '<button class="btn text" data-act="pinsetup-edit">Изменить код</button>';
-  host.innerHTML = '<div class="pin-col ' + (p.anim === 'left' ? 'step-left' : 'step-right') + '">'
-    + '<div class="pin-hero">' + icon('lock') + '</div>'
-    + '<div class="pin-title">' + title + '</div>'
-    + '<div class="pin-sub">' + sub + '</div>'
-    + '<div class="pin-dots">' + dots + '<span class="pin-spinner"></span></div>'
-    + '<div class="pin-err">' + esc(p.error) + '</div>'
-    + keypad
-    + '<div class="pin-footer">' + footer + '</div>'
-    + '</div>';
+  host.innerHTML = pinScreenHTML({
+    colClass: p.anim === 'left' ? 'step-left' : 'step-right',
+    title: title,
+    subtitle: '',
+    filled: p.entered.length,
+    total: 4,
+    stage: '',
+    error: esc(p.error),
+    keypad: pinKeypadHTML({
+      disabled: saving,
+      digitAct: 'pinsetup-digit',
+      backspaceAct: 'pinsetup-backspace',
+    }),
+    footer: footer,
+  });
 }
 function pinDigit(d) {
   var p = state.pin;
@@ -2646,18 +3676,58 @@ function saveAccount() {
   var bal = parseAmountInput(d.balanceText);
   d.nameError = cleanName === '';
   d.balanceError = (bal == null || !isFinite(bal));
-  if (d.nameError || d.balanceError) { renderSheet(); return; }
+  if (d.nameError || d.balanceError) { renderAccountDraft(); return; }
   acc.name = cleanName;
-  acc.color = d.color;
+  acc.kind = d.kind;
   acc.icon = d.icon;
   acc.currency = d.currency;
   acc.balance = bal;
   acc.inBalance = !!d.includeInBalance;
-  state.qaAccountEditing = false;
-  state.qaDraft = null;
-  closeSheetNow();
-  renderQuickAdd(true);
+  acc.showInReport = !!d.showInReport;
+  closeAccountEditScreen();
   showSnack('Счёт сохранён — уйдёт на сервер при синхронизации');
+}
+function scrollQuickAddToEnd(key) {
+  var strip = $('#qa-content .qa-strip[data-strip="' + key + '"]');
+  if (strip) strip.scrollLeft = strip.scrollWidth;
+}
+function saveNewAccount() {
+  var d = state.qaDraft;
+  if (!d) return;
+  var cleanName = (d.name || '').trim();
+  var bal = parseAmountInput(d.balanceText);
+  d.nameError = cleanName === '';
+  d.balanceError = (bal == null || !isFinite(bal));
+  if (d.nameError || d.balanceError) { renderNewAccountScreen(); return; }
+  var data = boardData();
+  data.accounts.push({
+    id: 'na' + Date.now(), name: cleanName, icon: d.icon, kind: d.kind,
+    balance: bal, currency: d.currency, inBalance: !!d.includeInBalance,
+    showInReport: !!d.showInReport
+  });
+  closeNewAccountScreen();
+  scrollQuickAddToEnd('accounts');
+  showSnack('Счёт создан');
+}
+function saveNewCategory() {
+  var d = state.qaNewCategory;
+  if (!d) return;
+  var cleanName = (d.name || '').trim();
+  d.nameError = cleanName === '';
+  if (d.nameError) { renderNewCategoryScreen(); return; }
+  var ic = tbIcon(d.icon);
+  var iconKey = ic ? tbIconNameKey(ic.iconName) : '';
+  var data = boardData();
+  if (d.kind === 'income') {
+    data.incomes.push({ id: 'ni' + Date.now(), name: cleanName, color: '', icon: iconKey, amount: 0 });
+  } else {
+    data.cells.push({ id: 'nc' + Date.now(), name: cleanName, color: '', icon: iconKey, plan: 0, fact: 0 });
+  }
+  var kindKey = d.kind === 'income' ? 'incomes' : 'expenses';
+  var doneText = d.kind === 'income' ? 'Новое поступление создано' : 'Новый расход создан';
+  closeNewCategoryScreen();
+  scrollQuickAddToEnd(kindKey);
+  showSnack(doneText);
 }
 function requestAppLockToggle() {
   if (!state.set.appLock) { openPinSetup(); return; }
@@ -2713,6 +3783,7 @@ function handleDialogCancel() {
   if (!d) return;
   if (d.type === 'biometric') { closeDialog(); pinBiometricAnswer(false); return; }
   closeDialog();
+  syncPanelActive();
 }
 
 /* ============================================================
@@ -2721,14 +3792,34 @@ function handleDialogCancel() {
 function renderTxListOnly() {
   var list = $('#tx-list');
   if (!list) return;
-  if (state.tx.view === 'calendar') list.innerHTML = calendarHTML(state.tx.month);
+  if (state.tx.view === 'calendar') { list.innerHTML = calendarHTML(state.tx.month); fitCalendarCells(); }
   else list.innerHTML = txGroupsHTML(txGroups());
-  var sub = $('#tx-subtitle');
-  if (sub) sub.textContent = txMonthsCount() + ' за ' + monthTitle(state.tx.month).toLowerCase();
 }
 var monthSwipeSuppress = false;
+function onFormSwipeDown(e) {
+  if (state.screen !== 'form' || state.sheetOpen) return;
+  if (!e.target.closest || !e.target.closest('#form-content')) return;
+  if (e.target.closest('input, button, .tf-select, .tf-field.sel, .tf-currency')) return;
+  var sx = e.clientX, sy = e.clientY, swiped = false;
+  var move = function (ev) {
+    var dx = ev.clientX - sx, dy = ev.clientY - sy;
+    if (swiped || Math.abs(dx) < 42 || Math.abs(dx) <= Math.abs(dy)) return;
+    swiped = true;
+    var kind = dx < 0 ? nextFormKind(state.form.kind) : previousFormKind(state.form.kind);
+    if (kind) setFormKind(kind);
+  };
+  var up = function () {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
 function onMonthStripDown(e) {
-  if (state.screen !== 'transactions') return;
+  var screen = state.screen;
+  if (screen !== 'transactions' && screen !== 'budget') return;
   var strip = e.target.closest ? e.target.closest('.month-strip') : null;
   if (!strip) return;
   var sx = e.clientX, sy = e.clientY, swiped = false;
@@ -2738,7 +3829,8 @@ function onMonthStripDown(e) {
     swiped = true;
     monthSwipeSuppress = true;
     setTimeout(function () { monthSwipeSuppress = false; }, 350);
-    shiftTxMonth(dx < 0 ? 1 : -1);
+    if (screen === 'transactions') shiftTxMonth(dx < 0 ? 1 : -1);
+    else shiftBudgetMonth(dx < 0 ? 1 : -1);
   };
   var up = function () {
     window.removeEventListener('pointermove', move);
@@ -2756,35 +3848,102 @@ function shiftTxMonth(delta) {
   if (n < 0 || n >= MONTH_KEYS.length) return;
   state.tx.month = MONTH_KEYS[n];
   state.tx.selectedDate = null;
-  renderTransactions();
+  renderTransactions(delta);
 }
 function onPhoneClick(e) {
   var el = e.target.closest ? e.target.closest('[data-act]') : null;
   var act = el ? el.dataset.act : null;
-  if (state.menu && !e.target.closest('#menu-pop') && act !== 'open-menu') closeMenu();
   if (!act) return;
-  if (act === 'tx-month' && monthSwipeSuppress) return;
+  if ((act === 'tx-month' || act === 'budget-month-select') && monthSwipeSuppress) return;
   switch (act) {
     case 'tab': goTab(el.dataset.tab); break;
     case 'open-settings': openSettings(); break;
     case 'settings-back': closeSettings(); break;
+    case 'open-investments': openInvestFromSettings(); break;
+    case 'invest-back': closeInvestments(); break;
+    case 'invest-tab': state.invest.tab = el.dataset.tab; renderInvestments(); syncPanelActive(); break;
+    case 'invest-search-clear': {
+      state.invest.query = '';
+      var invSearchInput = $('#invest-search');
+      if (invSearchInput) invSearchInput.value = '';
+      renderInvestSearchOnly();
+      break;
+    }
+    case 'invest-type': state.invest.type = el.dataset.type; renderInvestSecuritiesResults(); break;
+    case 'invest-open': openInvestSecurity(el.dataset.secid); break;
+    case 'invest-op-add': openInvestForm(null); break;
+    case 'invest-op-open': {
+      var invOpenOp = state.invest.ops.filter(function (op) { return op.id === el.dataset.id; })[0];
+      if (invOpenOp) openInvestForm(invOpenOp);
+      break;
+    }
+    case 'invest-form-back': closeInvestForm(); break;
+    case 'invest-form-type': {
+      var invFormType = state.invest.form;
+      if (invFormType) { invFormType.type = el.dataset.type; invFormType.error = ''; renderInvestForm(); }
+      break;
+    }
+    case 'invest-pick-security': openSheet('invest-security'); break;
+    case 'invest-sec-pick': {
+      var invFormSec = state.invest.form;
+      if (invFormSec) {
+        invFormSec.secid = el.dataset.secid;
+        invFormSec.error = '';
+        closeSheetNow();
+        renderInvestForm();
+      }
+      break;
+    }
+    case 'invest-form-date-open': {
+      var invFormDate = state.invest.form;
+      if (invFormDate) openDialog({ type: 'date', month: monthKeyOf(invFormDate.date), value: invFormDate.date });
+      break;
+    }
+    case 'invest-form-save': saveInvestForm(); break;
+    case 'invest-form-delete': requestInvestDelete(); break;
     case 'open-notifications': openNotifications(); break;
     case 'notifications-back': closeNotifications(); break;
-    case 'budget-month': {
-      state.budgetMonth = shiftBudgetMonth(state.budgetMonth || '2026-12', Number(el.dataset.delta));
-      renderBudget();
+    case 'budget-month-select': {
+      var oldBudgetMonth = state.budgetMonth || '2026-12';
+      state.budgetMonth = el.dataset.month;
+      renderBudget(monthDir(oldBudgetMonth, state.budgetMonth));
       break;
     }
     case 'fab': openForm(newForm({ kind: 'expense' })); break;
     case 'variant-retry': state.variant = 'content'; syncPanelActive(); renderCurrent(); break;
-    case 'qa-cancel': state.qaSelectedAccount = null; renderQuickAdd(true); break;
+    case 'qa-star': {
+      var starAcc = ACCOUNTS.filter(function (a) { return a.id === el.dataset.id; })[0];
+      if (!starAcc) break;
+      if (state.qaDefaultAccount === starAcc.id) {
+        state.qaDefaultAccount = null;
+        showSnack(starAcc.name + ' перестал быть по умолчанию');
+      } else {
+        state.qaDefaultAccount = starAcc.id;
+        showSnack(starAcc.name + ' выбран по умолчанию');
+      }
+      renderCurrent();
+      if (state.sheet) renderSheet();
+      break;
+    }
     case 'qa-expense': tapExpenseTile(el.dataset.ckId); break;
+    case 'qa-add': {
+      if (el.dataset.kind === 'incomes') openNewCategoryScreen('income');
+      else if (el.dataset.kind === 'accounts') openNewAccountScreen();
+      else openNewCategoryScreen('expense');
+      break;
+    }
     case 'qa-dot': {
       var strip = $('#qa-content .qa-strip[data-strip="' + el.dataset.kind + '"]');
       if (strip) strip.scrollTo({ left: Number(el.dataset.page) * strip.clientWidth, behavior: 'smooth' });
       break;
     }
-    case 'tx-month': state.tx.month = el.dataset.month; state.tx.selectedDate = null; renderTransactions(); break;
+    case 'tx-month': {
+      var oldTxMonth = state.tx.month;
+      state.tx.month = el.dataset.month;
+      state.tx.selectedDate = null;
+      renderTransactions(monthDir(oldTxMonth, state.tx.month));
+      break;
+    }
     case 'tx-filter': state.tx.filter = el.dataset.filter; renderTransactions(); break;
     case 'tx-search-clear': state.tx.query = ''; renderTransactions(); break;
     case 'tx-view-toggle': state.tx.view = state.tx.view === 'list' ? 'calendar' : 'list'; state.tx.selectedDate = null; renderTransactions(); break;
@@ -2824,25 +3983,17 @@ function onPhoneClick(e) {
       break;
     }
     case 'sheet-part': openPartSheet(el.dataset.id, state.sheet ? state.sheet.id : null); break;
-    case 'acct-edit': {
-      var acc = ACCOUNTS.filter(function (a) { return a.id === state.qaSheetAccount; })[0];
-      if (!acc) break;
-      state.qaAccountEditing = true;
-      state.qaPager = 0;
-      state.qaDraft = {
-        name: acc.name, icon: acc.icon, color: acc.color, currency: acc.currency,
-        balanceText: formatAmountInput(acc.balance), includeInBalance: acc.inBalance,
-        nameError: false, balanceError: false
-      };
-      renderSheet();
-      break;
-    }
-    case 'acct-cancel': state.qaAccountEditing = false; state.qaDraft = null; renderSheet(); break;
+    case 'acct-edit': openAccountEdit(); break;
+    case 'acct-edit-back': closeAccountEditScreen(); break;
+    case 'newcat-icon': if (state.qaNewCategory) { state.qaNewCategory.icon = el.dataset.icon; renderNewCategoryScreen(); } break;
+    case 'newcat-save': saveNewCategory(); break;
+    case 'newcat-back': closeNewCategoryScreen(); break;
+    case 'newacct-save': saveNewAccount(); break;
+    case 'newacct-back': closeNewAccountScreen(); break;
     case 'acct-save': saveAccount(); break;
     case 'acct-show-all': {
       var acc2 = ACCOUNTS.filter(function (a) { return a.id === state.qaSheetAccount; })[0];
       if (!acc2) break;
-      state.qaSelectedAccount = null;
       closeSheetNow();
       state.tab = 'transactions';
       state.tx.view = 'list';
@@ -2855,18 +4006,20 @@ function onPhoneClick(e) {
       renderTransactions();
       break;
     }
-    case 'acct-inbalance': if (state.qaDraft) { state.qaDraft.includeInBalance = !state.qaDraft.includeInBalance; renderSheet(); } break;
-    case 'acct-icon': if (state.qaDraft) { state.qaDraft.icon = el.dataset.token; state.qaPager = 0; renderSheet(); } break;
-    case 'acct-color': if (state.qaDraft) { state.qaDraft.color = el.dataset.color; state.qaPager = 1; renderSheet(); } break;
-    case 'acct-page': {
-      var pager = $('#acct-pager');
-      if (pager) pager.scrollTo({ left: Number(el.dataset.page) * 420, behavior: 'smooth' });
-      break;
-    }
-    case 'open-menu': openMenu(el.dataset.menu, el, { line: el.dataset.line }); break;
-    case 'menu-pick': menuPick(el.dataset.value); break;
+    case 'acct-inbalance': if (state.qaDraft) { state.qaDraft.includeInBalance = !state.qaDraft.includeInBalance; renderAccountDraft(); } break;
+    case 'acct-inreport': if (state.qaDraft) { state.qaDraft.showInReport = !state.qaDraft.showInReport; renderAccountDraft(); } break;
+    case 'acct-icon': if (state.qaDraft) { state.qaDraft.icon = el.dataset.icon; renderAccountDraft(); } break;
+    case 'form-pick': openFormPicker(el.dataset.pick, el.dataset.line); break;
+    case 'form-pick-pick': formPickerPick(el.dataset.value); break;
     case 'form-back': closeForm(); break;
     case 'form-kind': setFormKind(el.dataset.kind); break;
+    case 'tag-remove': {
+      var fTag = state.form;
+      if (!fTag) break;
+      var tagToRemove = TAGS.filter(function (t) { return t.name === el.dataset.name; })[0];
+      if (tagToRemove) { delete fTag.selectedTags[tagToRemove.id]; renderForm(); }
+      break;
+    }
     case 'form-scan': startReceiptScan(); break;
     case 'form-receipt-retry': startReceiptScan(); break;
     case 'form-receipt-clear': clearReceipt(); break;
@@ -2895,14 +4048,21 @@ function onPhoneClick(e) {
         state.form.date = el.dataset.date;
         closeDialog();
         renderForm();
+      } else if (dd2 && dd2.type === 'date' && state.invest.form) {
+        state.invest.form.date = el.dataset.date;
+        closeDialog();
+        renderInvestForm();
       }
       break;
     }
     case 'range-apply': applyRangeDialog(); break;
     case 'login-submit': submitLogin(); break;
     case 'login-pwd-toggle': state.login.showPwd = !state.login.showPwd; renderLogin(); break;
-    case 'login-google': openDialog({ type: 'google' }); break;
-    case 'google-pick': state.login.email = el.dataset.account; state.login.error = ''; closeDialog(); renderLogin(); break;
+    case 'login-register': showRegister(); break;
+    case 'register-back': showLogin(); break;
+    case 'register-submit': submitRegister(); break;
+    case 'register-pwd-toggle': state.register.showPwd = !state.register.showPwd; renderRegister(); break;
+    case 'register-pwd2-toggle': state.register.showPwd2 = !state.register.showPwd2; renderRegister(); break;
     case 'lock-digit': lockDigit(el.dataset.digit); break;
     case 'lock-backspace': lockBackspace(); break;
     case 'lock-bio': startUnlock(); break;
@@ -2916,6 +4076,9 @@ function onPhoneClick(e) {
       break;
     case 'pinsetup-digit': pinDigit(el.dataset.digit); break;
     case 'pinsetup-backspace': pinBackspace(); break;
+    case 'pinsetup-skip':
+      if (state.pin && state.pin.step !== 'saving') closePinSetup();
+      break;
     case 'pin-back': pinBack(); break;
     case 'pinsetup-edit': pinEdit(); break;
     case 'dialog-confirm': handleDialogConfirm(); break;
@@ -2927,7 +4090,6 @@ function onPhoneClick(e) {
       renderSettings();
       showSnack(state.set.biometric ? 'Отпечаток включён' : 'Отпечаток отключён');
       break;
-    case 'set-autosync': state.set.autoSync = !state.set.autoSync; renderSettings(); break;
     case 'set-sync': startSync(); break;
     case 'set-csv': showSnack('CSV готов'); break;
     case 'set-logout':
@@ -2974,6 +4136,40 @@ function onPhoneInput(e) {
     syncLoginSubmit();
     return;
   }
+  if (kind === 'register-email' || kind === 'register-pwd' || kind === 'register-pwd2' || kind === 'register-name') {
+    if (kind === 'register-email') { state.register.email = t.value; state.register.emailTouched = true; }
+    else if (kind === 'register-pwd') { state.register.password = t.value; state.register.passwordTouched = true; }
+    else if (kind === 'register-pwd2') { state.register.passwordConfirm = t.value; state.register.confirmTouched = true; }
+    else state.register.name = t.value;
+    updateRegisterError();
+    return;
+  }
+  if (kind === 'invest-search') {
+    state.invest.query = t.value;
+    renderInvestSearchOnly();
+    return;
+  }
+  if (state.screen === 'invest-form' && state.invest.form) {
+    var invForm = state.invest.form;
+    if (kind === 'invest-account') {
+      invForm.account = t.value;
+    } else if (kind === 'invest-qty' || kind === 'invest-price' || kind === 'invest-value') {
+      var invClean = sanitizeAmountInput(t.value);
+      if (invClean !== t.value) t.value = invClean;
+      if (kind === 'invest-qty') invForm.qty = invClean;
+      else if (kind === 'invest-price') invForm.price = invClean;
+      else invForm.value = invClean;
+    } else if (kind === 'invest-time') {
+      var invDigits = t.value.replace(/[^0-9]/g, '').slice(0, 4);
+      var invTime = invDigits.length >= 3 ? invDigits.slice(0, 2) + ':' + invDigits.slice(2) : invDigits;
+      if (invTime !== t.value) t.value = invTime;
+      invForm.time = invTime;
+    }
+    invForm.error = '';
+    var invFormErr = $('#invest-form-err');
+    if (invFormErr) invFormErr.remove();
+    return;
+  }
   if (kind === 'range-from' || kind === 'range-to') {
     if (state.dialog && state.dialog.type === 'range') {
       if (kind === 'range-from') state.dialog.from = t.value; else state.dialog.to = t.value;
@@ -2986,13 +4182,21 @@ function onPhoneInput(e) {
     if (kind === 'acct-name') { d.name = t.value; d.nameError = false; } else { d.balanceText = t.value; d.balanceError = false; }
     return;
   }
+  if (kind === 'newcat-name') {
+    if (state.qaNewCategory) { state.qaNewCategory.name = t.value; state.qaNewCategory.nameError = false; }
+    return;
+  }
   if (state.screen === 'form' && state.form) {
     var f = state.form;
-    if (kind === 'amount') { f.amount = t.value; f.error = null; }
+    if (kind === 'amount' || kind === 'line-amount') {
+      var cleanAmount = sanitizeAmountInput(t.value);
+      if (cleanAmount !== t.value) t.value = cleanAmount;
+    }
+    if (kind === 'amount') { f.amount = cleanAmount; f.error = null; }
     else if (kind === 'desc') { f.description = t.value; }
     else if (kind === 'line-amount') {
       var line = findLine(f, t.dataset.line);
-      if (line) line.amount = t.value;
+      if (line) line.amount = cleanAmount;
       f.error = null;
       var totalEl = $('[data-total]');
       if (totalEl) totalEl.textContent = totalEl.classList.contains('tf-amount-total')
@@ -3016,12 +4220,17 @@ function onPhoneKeydown(e) {
     e.preventDefault();
     submitLogin();
   }
+  if (state.screen === 'register' && (t.dataset.input === 'register-email' || t.dataset.input === 'register-pwd' || t.dataset.input === 'register-pwd2' || t.dataset.input === 'register-name')) {
+    e.preventDefault();
+    submitRegister();
+  }
 }
 function onPanelClick(e) {
   var b = e.target.closest ? e.target.closest('button') : null;
   if (!b) return;
   if (b.dataset.panel) {
     var p = b.dataset.panel;
+    if (p.indexOf('invest') === 0) closeSheetNow();
     if (p === 'budget') goTab('budget');
     else if (p === 'quickadd') goTab('quickadd');
     else if (p === 'transactions') goTab('transactions', { view: 'list', month: '2026-12' });
@@ -3030,11 +4239,40 @@ function onPanelClick(e) {
     else if (p === 'analytics') goTab('analytics');
     else if (p === 'planning') goTab('planning');
     else if (p === 'settings') openSettings();
+    else if (p === 'invest-securities') {
+      state.variant = 'content';
+      state.invest.tab = 'securities'; state.invest.query = ''; state.invest.type = 'all';
+      showBaseScreen('investments'); renderInvestments(); syncPanelActive();
+    }
+    else if (p === 'invest-rates') {
+      state.variant = 'content';
+      state.invest.tab = 'rates';
+      showBaseScreen('investments'); renderInvestments(); syncPanelActive();
+    }
+    else if (p === 'invest-ops') {
+      state.variant = 'content';
+      state.invest.tab = 'operations';
+      showBaseScreen('investments'); renderInvestments(); syncPanelActive();
+    }
+    else if (p === 'invest-stock') {
+      state.variant = 'content';
+      openInvestSecurity('SBER');
+    }
+    else if (p === 'invest-bond') {
+      state.variant = 'content';
+      openInvestSecurity('RU000A10DQA8');
+    }
+    else if (p === 'invest-form') {
+      state.variant = 'content';
+      openInvestForm(null);
+    }
     else if (p === 'notifications') openNotifications();
     else if (p === 'form') {
       if (TABS.indexOf(state.screen) < 0) { state.tab = state.tab || 'quickadd'; showBaseScreen(state.tab); }
       openForm(newForm({ kind: 'expense' }));
     } else if (p === 'login') showLogin();
+    else if (p === 'register') showRegister();
+    else if (p === 'pinsetup-after-login') openPinSetup('quickadd', true);
     else if (p === 'lock') showLock();
     else if (p === 'pinsetup') {
       if (TABS.indexOf(state.screen) >= 0) state.settingsReturnTab = state.screen;
@@ -3046,14 +4284,39 @@ function onPanelClick(e) {
       renderQuickAdd();
       openAccountSheet('a1');
     }
+    else if (p === 'new-account') {
+      closeSheetNow();
+      state.variant = 'content';
+      state.tab = 'quickadd';
+      showBaseScreen('quickadd');
+      renderQuickAdd();
+      openNewAccountScreen();
+    }
+    else if (p === 'account-edit') {
+      closeSheetNow();
+      state.variant = 'content';
+      state.tab = 'quickadd';
+      showBaseScreen('quickadd');
+      renderQuickAdd();
+      openAccountEdit('a1');
+    }
+    else if (p === 'new-category-expense' || p === 'new-category-income') {
+      closeSheetNow();
+      state.variant = 'content';
+      state.tab = 'quickadd';
+      showBaseScreen('quickadd');
+      renderQuickAdd();
+      openNewCategoryScreen(p === 'new-category-income' ? 'income' : 'expense');
+    }
     return;
   }
   if (b.dataset.variant) {
     state.variant = b.dataset.variant;
     syncPanelActive();
     if (TABS.indexOf(state.screen) >= 0) renderCurrent();
+    else if (state.screen === 'investments' || state.screen === 'invest-form') renderCurrent();
     else {
-      closeSheetNow(); closeDialog(); closeMenu();
+      closeSheetNow(); closeDialog();
       state.tab = state.tab || 'quickadd';
       showBaseScreen(state.tab);
       renderCurrent();
@@ -3072,8 +4335,14 @@ function renderCurrent() {
   else if (s === 'analytics') renderAnalytics();
   else if (s === 'planning') renderPlanning();
   else if (s === 'settings') renderSettings();
+  else if (s === 'investments') renderInvestments();
+  else if (s === 'invest-form') renderInvestForm();
   else if (s === 'form') renderForm();
+  else if (s === 'new-category') renderNewCategoryScreen();
+  else if (s === 'new-account') renderNewAccountScreen();
+  else if (s === 'account-edit') renderAccountEditScreen();
   else if (s === 'login') renderLogin();
+  else if (s === 'register') renderRegister();
   else if (s === 'lock') renderLock();
   else if (s === 'pinsetup') renderPinSetup();
 }
@@ -3090,12 +4359,14 @@ function init() {
   applyTheme();
   fitPhone();
   window.addEventListener('resize', fitPhone);
+  window.addEventListener('resize', fitCalendarCells);
   $('#phone').addEventListener('click', onPhoneClick);
   $('#phone').addEventListener('input', onPhoneInput);
   $('#phone').addEventListener('keydown', onPhoneKeydown);
   $('#phone').addEventListener('scroll', function () { this.scrollTop = 0; this.scrollLeft = 0; });
   $('#phone').addEventListener('pointerdown', onQaPointerDown);
   $('#phone').addEventListener('pointerdown', onMonthStripDown);
+  $('#phone').addEventListener('pointerdown', onFormSwipeDown);
   var panel = document.querySelector('.panel');
   if (panel) panel.addEventListener('click', onPanelClick);
   $('#th-light').addEventListener('click', function () {
@@ -3110,7 +4381,7 @@ function init() {
     if (e.target !== this) return;
     var d = state.dialog;
     if (d && d.type === 'biometric') { closeDialog(); pinBiometricAnswer(false); }
-    else closeDialog();
+    else { closeDialog(); syncPanelActive(); }
   });
   goTab('quickadd');
 }

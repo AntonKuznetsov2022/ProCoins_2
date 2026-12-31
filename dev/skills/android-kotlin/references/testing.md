@@ -1,6 +1,6 @@
 # Testing an Android app
 
-ProCoins 2 tests are JUnit4 on the JVM (`app/src/test`). Compose UI tests use Robolectric
+GoPinkMoney tests are JUnit4 on the JVM (`app/src/test`). Compose UI tests use Robolectric
 and `createComposeRule()` from `androidx.compose.ui.test.junit4.v2` (`AGENTS.md` §14).
 Turbine is not a dependency — do not add it to match the sample; assert the `StateFlow`
 the way the neighbouring ViewModel test already does.

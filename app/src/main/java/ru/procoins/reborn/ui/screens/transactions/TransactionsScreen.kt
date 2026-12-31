@@ -1,11 +1,11 @@
 package ru.procoins.reborn.ui.screens.transactions
 
 import android.content.res.Configuration
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,16 +64,17 @@ import ru.procoins.reborn.ui.components.CollectUiEffects
 import ru.procoins.reborn.ui.components.EmptyState
 import ru.procoins.reborn.ui.components.ErrorState
 import ru.procoins.reborn.ui.components.LoadingState
+import ru.procoins.reborn.ui.components.MonthAnimatedContent
 import ru.procoins.reborn.ui.components.MonthStrip
 import ru.procoins.reborn.ui.components.SplitTransactionRow
 import ru.procoins.reborn.ui.components.previewSplitRow
 import ru.procoins.reborn.ui.components.TransactionListRow
 import ru.procoins.reborn.ui.components.TransactionSheet
-import ru.procoins.reborn.ui.components.monthSwipe
+import ru.procoins.reborn.ui.components.horizontalSwipe
 import ru.procoins.reborn.ui.components.findActivity
-import ru.procoins.reborn.ui.components.tabContentPadding
+import ru.procoins.reborn.ui.components.tabHeaderTopPadding
+import ru.procoins.reborn.ui.components.tabPagePadding
 import ru.procoins.reborn.ui.format.dayTitle
-import ru.procoins.reborn.ui.format.monthTitle
 import ru.procoins.reborn.ui.format.signedTotal
 import ru.procoins.reborn.ui.model.DayGroupUi
 import ru.procoins.reborn.ui.model.calendarDayGroup
@@ -155,13 +157,6 @@ fun TransactionsContent(
     }
     AppScreenScaffold(
         title = stringResource(R.string.nav_transactions),
-        subtitle = content?.let {
-            stringResource(
-                R.string.transactions_subtitle,
-                it.count,
-                monthTitle(it.month).lowercase(),
-            )
-        },
         tabTopBar = true,
         modifier = modifier.then(dismissSearchFocus),
         actions = {
@@ -271,50 +266,81 @@ private fun TransactionsList(
     onRowTap: (TransactionRowUi) -> Unit,
     onSearchBounds: (Rect) -> Unit,
 ) {
-    // Календарь показывает и пустой месяц целиком: сетка с нулями — это тоже содержание.
-    if (state.groups.isEmpty() && state.viewMode == TransactionsViewMode.List) {
-        TransactionsEmpty(
-            state = state,
-            inner = inner,
-            onEvent = onEvent,
-            onSearchBounds = onSearchBounds,
-        )
-        return
-    }
-
-    // Фильтр или вид заменяют набор строк: список стартует с первой строки, а не якорится на
-    // исчезнувшем ключе (см. `AGENTS.md` §5).
-    val listState = remember(state.query, state.viewMode) { LazyListState() }
-    val monthSwipe = Modifier.monthSwipe(
-        onPrevious = { onEvent(TransactionsUiEvent.PreviousMonth) },
-        onNext = { onEvent(TransactionsUiEvent.NextMonth) },
-    )
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = tabContentPadding(inner),
-        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_xs)),
-    ) {
-        stickyHeader(key = "controls") {
-            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                TransactionsControls(
-                    state = state,
+    val horizontal = dimensionResource(R.dimen.screen_padding_horizontal)
+    Column(Modifier.fillMaxSize()) {
+        // Шапка с месяцем, поиском и фильтрами стоит на месте; листается только страница месяца.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = horizontal,
+                    end = horizontal,
+                    top = tabHeaderTopPadding(inner),
+                ),
+        ) {
+            TransactionsControls(state = state, onEvent = onEvent, onSearchBounds = onSearchBounds)
+        }
+        MonthAnimatedContent(
+            targetState = state,
+            monthOf = { it.month },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) { page ->
+            // Календарь показывает и пустой месяц целиком: сетка с нулями — это тоже содержание.
+            if (page.groups.isEmpty() && page.viewMode == TransactionsViewMode.List) {
+                TransactionsEmptyPage(
+                    contentPadding = tabPagePadding(inner = inner, top = 0.dp),
                     onEvent = onEvent,
-                    onSearchBounds = onSearchBounds,
+                )
+            } else {
+                val pageHorizontal = if (page.viewMode == TransactionsViewMode.Calendar) {
+                    dimensionResource(R.dimen.calendar_page_padding_horizontal)
+                } else {
+                    dimensionResource(R.dimen.screen_padding_horizontal)
+                }
+                TransactionsMonthPage(
+                    state = page,
+                    contentPadding = tabPagePadding(
+                        inner = inner,
+                        top = dimensionResource(R.dimen.space_xs),
+                        horizontal = pageHorizontal,
+                    ),
+                    onEvent = onEvent,
+                    onRowTap = onRowTap,
                 )
             }
         }
+    }
+}
 
+@Composable
+private fun TransactionsMonthPage(
+    state: TransactionsUiState.Content,
+    contentPadding: PaddingValues,
+    onEvent: (TransactionsUiEvent) -> Unit,
+    onRowTap: (TransactionRowUi) -> Unit,
+) {
+    // Фильтр или вид заменяют набор строк: список стартует с первой строки, а не якорится на
+    // исчезнувшем ключе (см. `AGENTS.md` §5).
+    val listState = remember(state.query, state.viewMode) { LazyListState() }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .horizontalSwipe(
+                onPrevious = { onEvent(TransactionsUiEvent.PreviousMonth) },
+                onNext = { onEvent(TransactionsUiEvent.NextMonth) },
+            ),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_xs)),
+    ) {
         when (state.viewMode) {
             TransactionsViewMode.List -> {
                 // «Пульс»: день — заголовок снаружи, строки дня внутри одной карточки.
                 state.groups.forEach { group ->
                     item(key = "day-${group.date}") {
-                        DayGroupCard(
-                            group = group,
-                            onRowTap = onRowTap,
-                            modifier = monthSwipe,
-                        )
+                        DayGroupCard(group = group, onRowTap = onRowTap)
                     }
                 }
             }
@@ -324,7 +350,7 @@ private fun TransactionsList(
                     calendar = state.calendar,
                     selectedDate = state.selectedDate,
                     onDayClick = { onEvent(TransactionsUiEvent.DaySelected(it)) },
-                    modifier = monthSwipe.padding(
+                    modifier = Modifier.padding(
                         top = dimensionResource(R.dimen.space_sm),
                         bottom = dimensionResource(R.dimen.space_sm),
                     ),
@@ -336,31 +362,26 @@ private fun TransactionsList(
 
 /**
  * Пустой месяц: шапка с месяцем, поиском и фильтрами стоит на месте, а текст-подсказка —
- * по центру свободной области под чипсами. Скроллить нечего, поэтому это `Column`, а не
+ * по центру свободной области под чипсами. Скроллить нечего, поэтому это `Box`, а не
  * `LazyColumn`: в списке центрировать текст по занятой высоте нечем.
  */
 @Composable
-private fun TransactionsEmpty(
-    state: TransactionsUiState.Content,
-    inner: PaddingValues,
+private fun TransactionsEmptyPage(
+    contentPadding: PaddingValues,
     onEvent: (TransactionsUiEvent) -> Unit,
-    onSearchBounds: (Rect) -> Unit,
 ) {
-    val monthSwipe = Modifier.monthSwipe(
-        onPrevious = { onEvent(TransactionsUiEvent.PreviousMonth) },
-        onNext = { onEvent(TransactionsUiEvent.NextMonth) },
-    )
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(tabContentPadding(inner)),
+            .padding(contentPadding)
+            .horizontalSwipe(
+                onPrevious = { onEvent(TransactionsUiEvent.PreviousMonth) },
+                onNext = { onEvent(TransactionsUiEvent.NextMonth) },
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        TransactionsControls(state = state, onEvent = onEvent, onSearchBounds = onSearchBounds)
-        // `tabContentPadding` уже оставил место под плавающий тулбар: центр свободной области
-        // приходится на видимую часть экрана, а не на полосу под таблеткой.
         EmptyState(
             text = stringResource(R.string.transactions_empty),
-            modifier = Modifier.weight(1f).then(monthSwipe),
             textStyle = AppType.body,
             hint = stringResource(R.string.transactions_empty_hint),
         )
@@ -516,7 +537,6 @@ private fun TransactionsContentPreview() {
                         ),
                     )
                 ),
-                count = 4,
                 query = "",
                 filter = TransactionsFilter.All,
             ),

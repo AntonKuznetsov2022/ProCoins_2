@@ -4,11 +4,13 @@ import kotlinx.coroutines.CancellationException
 import ru.procoins.reborn.domain.model.AccountBalance
 import ru.procoins.reborn.domain.model.AccountCard
 import ru.procoins.reborn.domain.model.AccountDayGroup
+import ru.procoins.reborn.domain.model.AccountDraft
 import ru.procoins.reborn.domain.model.AccountGroup
 import ru.procoins.reborn.domain.model.AccountGroupKind
 import ru.procoins.reborn.domain.model.AccountOperation
 import ru.procoins.reborn.domain.model.AccountType
 import ru.procoins.reborn.domain.model.AnalyticsSnapshot
+import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppError
 import ru.procoins.reborn.domain.model.Category
 import ru.procoins.reborn.domain.model.CategorySlice
@@ -20,11 +22,13 @@ import ru.procoins.reborn.domain.model.MonthPoint
 import ru.procoins.reborn.domain.model.MonthSummary
 import ru.procoins.reborn.domain.model.Transaction
 import ru.procoins.reborn.domain.model.TransactionKind
+import ru.procoins.reborn.domain.repository.AccountSyncRepository
 import ru.procoins.reborn.domain.repository.LedgerRepository
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /** Серверный `tb_category.TYPE` счёта: в общий баланс входит только `purse`. */
 private const val ACCOUNT_IN_BALANCE = "purse"
@@ -278,9 +282,10 @@ class BuildAnalyticsUseCase(
     }
 }
 
-/** Итог правки счёта: имя — обязательное поле, баланс и валюта проверяются до записи. */
+/** Итог сохранения счёта (правка или создание): имя обязательно, баланс и валюта проверяются. */
 sealed interface AccountUpdateResult {
-    data object Saved : AccountUpdateResult
+    /** Успех. [account] — обновлённый счёт (правка); `null` — новый счёт (id присвоил репозиторий). */
+    data class Saved(val account: Category? = null) : AccountUpdateResult
     data object InvalidName : AccountUpdateResult
     data object InvalidBalance : AccountUpdateResult
     data object InvalidCurrency : AccountUpdateResult
@@ -288,27 +293,44 @@ sealed interface AccountUpdateResult {
 }
 
 /**
- * Правка счёта из шторки: построчные поля оригинала — имя, иконка, цвет, валюта,
- * текущий баланс и участие в общем балансе.
+ * Правка счёта из шторки: имя, тип из `KIND`, иконка из tb_icon, валюта, текущий баланс,
+ * участие в общем балансе и в отчётах.
  */
 data class AccountEdit(
     val name: String,
-    val color: String,
-    val icon: String,
+    val kind: AccountType,
+    val iconId: String,
     val currency: String,
     val balance: Double,
     val includeInBalance: Boolean,
+    val showInReport: Boolean,
 )
 
 /**
- * Правка счёта. В оригинале «Учитывать в балансе» хранится не в `SHOW_IN_REPORT`, а в `TYPE`:
- * `purse` — счёт входит в общий остаток, `purse_done` — нет; в списке счетов остаются оба.
- *
- * Введённый текущий баланс — это `VALUE` аккаунта с операциями, поэтому в `VALUE` уходит
- * разница между введённым и текущим остатком: история операций и их суммы не пересчитываются.
- * `ICON`, `CURRENCY` и `TYPE` синхронизируются теми же полями, что и у оригинала. Строка
- * становится «грязной» (`DATA_UP = ''`) и уходит на сервер ближайшей синхронизацией.
+ * Правка счёта. `OPENING_BALANCE_MINOR` — начальный остаток; введённый текущий баланс — это он
+ * плюс операции, поэтому меняется только начальный остаток на разницу: история операций и их
+ * суммы не пересчитываются. Строка становится «грязной» и уходит на сервер (PATCH) ближайшей
+ * синхронизацией; архив, позиция и версия при этом не меняются.
  */
+/**
+ * Создание счёта из экрана добавления: те же правила имени, баланса и валюты, что у правки;
+ * запись ложится в локальный кэш и уходит на сервер (`POST tb_account`) при синхронизации.
+ */
+class CreateAccountUseCase(private val accounts: AccountSyncRepository) {
+
+    suspend operator fun invoke(draft: AccountDraft): AccountUpdateResult {
+        val cleanName = draft.name.trim()
+        if (cleanName.isEmpty()) return AccountUpdateResult.InvalidName
+        if (!draft.balance.isFinite()) return AccountUpdateResult.InvalidBalance
+        val currency = draft.currency.trim().uppercase()
+        if (currency.isEmpty()) return AccountUpdateResult.InvalidCurrency
+        return when (val result = accounts.create(draft.copy(name = cleanName, currency = currency))) {
+            is ApiResult.Ok -> AccountUpdateResult.Saved()
+            is ApiResult.Failure -> AccountUpdateResult.Failed(result.error)
+        }
+    }
+}
+
 class UpdateAccountUseCase(private val ledger: LedgerRepository) {
 
     suspend operator fun invoke(
@@ -333,13 +355,24 @@ class UpdateAccountUseCase(private val ledger: LedgerRepository) {
             ledger.updateAccount(
                 id = accountId,
                 name = cleanName,
-                color = edit.color.trim(),
-                icon = edit.icon.trim(),
+                kind = edit.kind.code,
+                iconId = edit.iconId.trim(),
                 currency = currency,
-                value = value,
-                rawType = if (edit.includeInBalance) ACCOUNT_IN_BALANCE else ACCOUNT_OUT_OF_BALANCE,
+                openingBalanceMinor = (value * 100.0).roundToLong(),
+                includeInBalance = edit.includeInBalance,
+                showInReport = edit.showInReport,
             )
-            AccountUpdateResult.Saved
+            AccountUpdateResult.Saved(
+                account = account.copy(
+                    name = cleanName,
+                    subtype = edit.kind.code,
+                    icon = edit.iconId.trim(),
+                    currency = currency,
+                    value = value,
+                    rawType = if (edit.includeInBalance) ACCOUNT_IN_BALANCE else ACCOUNT_OUT_OF_BALANCE,
+                    showInReport = edit.showInReport,
+                ),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

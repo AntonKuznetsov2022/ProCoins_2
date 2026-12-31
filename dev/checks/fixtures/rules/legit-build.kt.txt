@@ -1,0 +1,10 @@
+// path: gradle/libs.versions.toml
+// expect: none
+[versions]
+navigation = "2.10.2"
+ksp = "2.3.13"
+[libraries]
+androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+ksp-plugin = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+# hilt retrofit kotlinx-serialization firebase google-services navigation3 kapt kotlinOptions

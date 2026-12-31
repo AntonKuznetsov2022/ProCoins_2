@@ -29,7 +29,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIST = ROOT / "app" / "build" / "outputs" / "apk" / "debug"
 DEFAULT_STATE = ROOT / "build" / "apk-drop"
-APP_NAME = "procoins-apk-drop"
+APP_NAME = "gopinkmoney-apk-drop"
 CHUNK = 256 * 1024
 
 
@@ -112,10 +112,18 @@ PAGE = Template("""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ProCoins 2 · сборка</title>
+<meta name="theme-color" content="#fff8f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d100c" media="(prefers-color-scheme: dark)">
+<title>GoPinkMoney · сборка</title>
 <style>
-  :root { color-scheme: light dark; --fg: #14181c; --muted: #5f6b76; --bg: #fbfcfe; --card: #eef1f5; --accent: #005c55; --on-accent: #ffffff; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e6eaee; --muted: #9aa7b2; --bg: #101417; --card: #1b2228; --accent: #4fd1c5; --on-accent: #06201d; } }
+  :root {
+    color-scheme: light dark;
+    --fg: #261814; --muted: #5a4139; --bg: #fff8f6; --card: #ffffff; --outline: #e2bfb4;
+    --accent: #ff692d; --on-accent: #5c1a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #f7ddd5; --muted: #e2bfb4; --bg: #1d100c; --card: #261814; --outline: #5a4139; }
+  }
   * { box-sizing: border-box; }
   body { margin: 0 auto; padding: 28px 20px 56px; max-width: 520px; background: var(--bg); color: var(--fg);
          font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -124,8 +132,8 @@ PAGE = Template("""<!doctype html>
   .muted { color: var(--muted); font-size: 14px; margin: 0; }
   .btn { display: block; margin: 22px 0 6px; padding: 18px; border-radius: 14px; background: var(--accent);
          color: var(--on-accent); text-align: center; font-size: 18px; font-weight: 650; text-decoration: none; }
-  .btn small { display: block; font-size: 13px; font-weight: 400; opacity: 0.85; margin-top: 2px; }
-  dl { margin: 18px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--card); font-size: 14px; }
+  .btn small { display: block; font-size: 13px; font-weight: 400; margin-top: 2px; }
+  dl { margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--outline); border-radius: 12px; background: var(--card); font-size: 14px; }
   dl div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
   dt { color: var(--muted); }
   dd { margin: 0; text-align: right; word-break: break-all; }
@@ -134,11 +142,11 @@ PAGE = Template("""<!doctype html>
   li { margin-bottom: 6px; }
   .qr { margin: 22px 0 0; text-align: center; }
   .qr img { width: 200px; height: 200px; border-radius: 12px; background: #fff; padding: 8px; }
-  .url { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--card); font-size: 14px; user-select: all; }
+  .url { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--outline); border-radius: 10px; background: var(--card); font-size: 14px; user-select: all; }
 </style>
 </head>
 <body>
-<h1>ProCoins 2</h1>
+<h1>GoPinkMoney</h1>
 <p class="muted">$version_line</p>
 $body
 $qr_block
@@ -190,7 +198,7 @@ def download_name(file: Path) -> str:
     if not meta.get("exists"):
         return file.name
     version = "".join(str(meta.get("version") or "0").split()) or "0"
-    return f'procoins-{version}-{str(meta.get("sha256"))[:7]}.apk'
+    return f'gopinkmoney-{version}-{str(meta.get("sha256"))[:7]}.apk'
 
 
 class Handler(BaseHTTPRequestHandler):

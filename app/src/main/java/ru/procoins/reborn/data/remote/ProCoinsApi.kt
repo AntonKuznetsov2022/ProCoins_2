@@ -8,8 +8,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import ru.procoins.reborn.domain.model.AppError
-import ru.procoins.reborn.domain.model.Session
 import java.util.concurrent.TimeUnit
+
+/**
+ * Доступ к легаси-серверу procoins.ru. Отдельный тип: сессия PocketBase больше не хранит
+ * ssid/sspc, а старый протокол без них работать не может.
+ */
+data class LegacySession(
+    val uid: String,
+    val ssid: String,
+    val sspc: String,
+)
 
 /**
  * Порт сетевого клиента синхронизации. Нужен тестам data-слоя: JVM-тесты подменяют его
@@ -17,10 +26,8 @@ import java.util.concurrent.TimeUnit
  */
 interface ProCoinsRemote {
 
-    suspend fun login(email: String, password: String): Pair<Session, JSONObject>
-
     suspend fun sync(
-        session: Session,
+        session: LegacySession,
         since: Map<String, String>,
         settings: JSONObject = Protocol.DEFAULT_SETTINGS,
     ): JSONObject
@@ -33,18 +40,19 @@ interface ProCoinsRemote {
         tag: String,
         arrayKey: String,
         responseKey: String,
-        session: Session,
+        session: LegacySession,
         items: List<JSONObject>,
     ): Map<String, String>
 
-    suspend fun rates(): Map<String, Double>
 }
 
 /**
- * Клиент к procoins.ru. Полностью повторяет то, что делает оригинальное приложение:
- *  - user.login (email + base64-пароль) -> ssid/sspc/user.ID
+ * Клиент к procoins.ru. Повторяет протокол оригинального приложения для синхронизации:
  *  - synchronization (инкрементально по *_data_up)
  *  - *.insert (push локальных изменений) с заголовками KEY/HMAC
+ *
+ * Вход перенесён в PocketBase ([GopinkMoneyApi]); этот клиент остаётся для легаси-синка.
+ * Курсы валют отсюда не читаются: источник — gopinkmoney.ru/tb_exchangerate.
  */
 class ProCoinsApi(
     private val client: OkHttpClient = defaultClient(),
@@ -52,21 +60,8 @@ class ProCoinsApi(
 
     private val jsonType = "application/json; charset=UTF-8".toMediaType()
 
-    override suspend fun login(email: String, password: String): Pair<Session, JSONObject> {
-        val response = post(Protocol.loginBody(email.trim(), password)).throwIfServerError()
-        val user = response.optJSONObject("user")
-            ?: throw ApiErrorException(AppError.MalformedResponse("Нет профиля пользователя"))
-        val uid = user.optString("ID")
-        val ssid = response.optString("ssid")
-        val sspc = response.optString("sspc")
-        if (uid.isBlank() || ssid.isBlank()) {
-            throw ApiErrorException(AppError.MalformedResponse("Нет сессии в ответе"))
-        }
-        return Session(uid = uid, ssid = ssid, sspc = sspc, email = email.trim()) to response
-    }
-
     override suspend fun sync(
-        session: Session,
+        session: LegacySession,
         since: Map<String, String>,
         settings: JSONObject,
     ): JSONObject = post(
@@ -85,7 +80,7 @@ class ProCoinsApi(
         tag: String,
         arrayKey: String,
         responseKey: String,
-        session: Session,
+        session: LegacySession,
         items: List<JSONObject>,
     ): Map<String, String> {
         if (items.isEmpty()) return emptyMap()
@@ -108,27 +103,6 @@ class ProCoinsApi(
                 val id = row.optString("ID")
                 val dataUp = row.optString("DATA_UP")
                 if (id.isNotBlank() && dataUp.isNotBlank()) put(id, dataUp)
-            }
-        }
-    }
-
-    override suspend fun rates(): Map<String, Double> = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(Protocol.RATES_URL)
-            .header("User-Agent", USER_AGENT)
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            val text = response.body.string()
-            if (!response.isSuccessful) {
-                throw ApiErrorException(AppError.Server("HTTP ${response.code}"))
-            }
-            val json = JSONObject(text)
-            buildMap {
-                json.keys().forEach { code ->
-                    val value = json.optDouble(code, Double.NaN)
-                    if (!value.isNaN() && value > 0) put(code.uppercase(), value)
-                }
             }
         }
     }
@@ -157,7 +131,7 @@ class ProCoinsApi(
             }
         }
 
-    private fun JSONObject.throwIfServerError(tag: String = "login"): JSONObject {
+    private fun JSONObject.throwIfServerError(tag: String = "sync"): JSONObject {
         if (!optBoolean("error")) return this
         val message = optString("error_msg")
         val error = if (looksLikeSessionError(message)) {

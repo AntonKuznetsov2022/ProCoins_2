@@ -1,7 +1,6 @@
-# DSH PostToolUse (write|edit|apply_patch): inject shared-UI-clone hits as additionalContext.
-# This is the minimal hook for the duplication kit only; if your app already has a combined
-# postToolUse hook (e.g. flag-banned-on-edit.ps1), dot-source scan-ui-duplication.ps1 there and
-# call Scan-UiDuplicationFiles @($relNorm) instead of wiring this file.
+# DSH PostToolUse (write|edit|apply_patch) for Windows: Gradle checkRules on the edited .kt file,
+# hits go to additionalContext. Same gate as flag-ui-duplication-on-edit.py (AGENTS.md section 2:
+# the rules live once in Gradle; this file only parses the payload and the output).
 #
 # ASCII only (Windows PowerShell reads .ps1 as ANSI).
 
@@ -53,7 +52,8 @@ if ([string]::IsNullOrWhiteSpace($rel)) {
     exit 0
 }
 
-Set-Location (Get-RepoRoot)
+$root = Get-RepoRoot
+Set-Location $root
 
 $relNorm = $rel -replace '\\', '/'
 if ($relNorm -notmatch '\.kt$') {
@@ -61,16 +61,18 @@ if ($relNorm -notmatch '\.kt$') {
     exit 0
 }
 
-. (Join-Path $PSScriptRoot "scan-ui-duplication.ps1")
-$hits = @(Scan-UiDuplicationFiles @($relNorm))
+# checkRules prints `path:line  rule  text`; a shared-UI clone judged per function prints
+# `path (fun X)  dup-ui  ...` without a line number.
+$out = @(& (Join-Path $root "gradlew.bat") checkRules "-PrulesPath=$relNorm" --console=plain 2>&1 | ForEach-Object { [string]$_ })
+$hits = @($out | Where-Object { $_ -match '(:\d+\s{2}\S+\s{2}|\s{2}dup-ui\s{2})' })
 
 # A StrReplace is judged by the lines it inserted: legacy hits elsewhere in the file are not this
-# edit's fault. Per-function duplication hits (`(fun X)`) are never range-filtered: the edit that
-# completes a cloned shell may touch any line of it.
+# edit's fault. Per-function hits are never range-filtered: the edit that completes a cloned shell
+# may touch any line of it.
 $range = Get-EditedLineRange $payload $relNorm
 if ($range) {
     $hits = @($hits | Where-Object {
-        if ($_ -match ':(\d+) - ') {
+        if ($_ -match ':(\d+)\s{2}\S+\s{2}') {
             $n = [int]$Matches[1]
             return ($n -ge $range[0] -and $n -le $range[1])
         }
@@ -88,7 +90,7 @@ if ($shown.Count -gt 12) {
     $shown = $hits[0..11]
     $shown += "(truncated, $($hits.Count) hits total)"
 }
-$msg = "Shared UI component rebuilt by hand (duplication gate). Use the shared unit:"
+$msg = "checkRules: violation in the file just edited. Fix it; do not rebuild a shared UI unit by hand:"
 $msg += "`n" + ($shown -join "`n")
 if ($msg.Length -gt 2000) {
     $msg = $msg.Substring(0, 2000)

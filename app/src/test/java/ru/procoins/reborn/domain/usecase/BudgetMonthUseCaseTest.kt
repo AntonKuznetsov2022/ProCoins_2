@@ -15,7 +15,7 @@ class BudgetMonthUseCaseTest {
     private val useCase = BuildBudgetMonthUseCase()
 
     @Test
-    fun `месячный обзор считает итоги, топ-3 и тревоги`() {
+    fun `месячный обзор считает итоги, лимиты свыше 75 процентов и тревоги`() {
         val overview = useCase(
             transactions = demoTransactions(),
             categories = demoCategories(),
@@ -35,8 +35,17 @@ class BudgetMonthUseCaseTest {
         assertEquals(8, overview.limitCount)
         assertTrue(overview.hasBudget)
 
-        assertEquals(listOf("c1", "c2", "c3"), overview.topLimits.map { it.categoryId })
-        val products = overview.topLimits.first()
+        assertEquals(listOf("c3", "c2", "c1"), overview.topLimits.map { it.categoryId })
+        val clothes = overview.topLimits.first()
+        assertEquals("Одежда", clothes.name)
+        assertEquals("checkroom", clothes.icon)
+        assertEquals(8_000.0, clothes.plan, DELTA)
+        assertEquals(8_600.0, clothes.fact, DELTA)
+        assertEquals(-600.0, clothes.remaining, DELTA)
+        assertEquals(108, clothes.percent)
+        assertTrue(clothes.overspent)
+
+        val products = overview.topLimits.first { it.categoryId == "c1" }
         assertEquals("Продукты", products.name)
         assertEquals("local_grocery_store", products.icon)
         assertEquals(32_000.0, products.plan, DELTA)
@@ -51,6 +60,81 @@ class BudgetMonthUseCaseTest {
         assertEquals(108, overview.alerts[0].percent)
         assertFalse(overview.alerts[1].overspent)
         assertEquals(82, overview.alerts[1].percent)
+    }
+
+    @Test
+    fun `лимиты идут от самого просроченного вниз по проценту`() {
+        val categories = (1..4).map {
+            Fixtures.expenseCategory("s$it", name = "Категория $it", value = 1_000.0, position = it)
+        }
+        val facts = listOf(1_200.0, 1_500.0, 800.0, 760.0)
+        val transactions = facts.mapIndexed { index, amount ->
+            Fixtures.tx(
+                id = "s${index + 1}",
+                categoryId = "s${index + 1}",
+                accountId = "a1",
+                amount = amount,
+                date = "2026-12-10",
+            )
+        }
+
+        val overview = useCase(
+            transactions = transactions,
+            categories = categories,
+            budgets = emptyList(),
+            month = MonthKey("2026-12"),
+            today = LocalDate.of(2026, 12, 16),
+            displayCurrency = Fixtures.RUB,
+            rates = Fixtures.rates,
+        )
+
+        assertEquals(listOf("s2", "s1", "s3", "s4"), overview.topLimits.map { it.categoryId })
+    }
+
+    @Test
+    fun `в список лимитов попадают все категории с выполнением свыше 75 процентов`() {
+        val categories = (1..5).map {
+            Fixtures.expenseCategory("h$it", name = "Категория $it", value = 1_000.0, position = it)
+        } + listOf(
+            Fixtures.expenseCategory("low", name = "Ровно 75", value = 1_000.0, position = 6),
+            Fixtures.expenseCategory("round", name = "Округлится до 75", value = 1_000.0, position = 7),
+        )
+        val transactions = (1..5).map {
+            Fixtures.tx(
+                id = "h$it",
+                categoryId = "h$it",
+                accountId = "a1",
+                amount = 800.0,
+                date = "2026-12-10",
+            )
+        } + listOf(
+            Fixtures.tx(
+                id = "low",
+                categoryId = "low",
+                accountId = "a1",
+                amount = 750.0,
+                date = "2026-12-10",
+            ),
+            Fixtures.tx(
+                id = "round",
+                categoryId = "round",
+                accountId = "a1",
+                amount = 754.0,
+                date = "2026-12-10",
+            ),
+        )
+
+        val overview = useCase(
+            transactions = transactions,
+            categories = categories,
+            budgets = emptyList(),
+            month = MonthKey("2026-12"),
+            today = LocalDate.of(2026, 12, 16),
+            displayCurrency = Fixtures.RUB,
+            rates = Fixtures.rates,
+        )
+
+        assertEquals(listOf("h1", "h2", "h3", "h4", "h5"), overview.topLimits.map { it.categoryId })
     }
 
     @Test

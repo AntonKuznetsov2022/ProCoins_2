@@ -67,7 +67,9 @@ class AppComponentsTest : ComposeTestBase() {
         }
         compose.onNodeWithText("Кофе").assertIsDisplayed()
         compose.onNodeWithText("Кафе").assertIsDisplayed()
-        compose.onNodeWithText("#еда · #кафе").assertIsDisplayed()
+        compose.onNodeWithText("#еда").assertIsDisplayed()
+        compose.onNodeWithText("#кафе").assertIsDisplayed()
+        compose.onNodeWithText("#еда · #кафе").assertDoesNotExist()
         compose.onNodeWithText("−100 ₽").assertIsDisplayed()
         compose.onNodeWithTag("transaction_row_1").assertHasClickAction().performClick()
         assertTrue(clicked)
@@ -129,7 +131,7 @@ class AppComponentsTest : ComposeTestBase() {
                 AppScreenScaffold(title = "Заголовок", tabTopBar = true) { }
             }
         }
-        compose.onNodeWithText("ProCoins 2").assertIsDisplayed()
+        compose.onNodeWithText("GoPinkMoney").assertIsDisplayed()
         compose.onNodeWithTag("action_notifications").assertHasClickAction().performClick()
         compose.onNodeWithTag("action_settings").assertHasClickAction().performClick()
         assertEquals(1, notifications)

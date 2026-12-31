@@ -57,12 +57,11 @@ Pick whatever the project overlay says. Do not introduce the second shape into a
 already uses the first, and do not call the MVI variant an anti-pattern — it is a documented
 trade-off (no replay, consumed exactly once).
 
-## Current toolchain (2026-11)
+## Toolchain: versions live in the project catalog
 
-AGP **9.5.0** · Gradle **9.8.2** · Kotlin **2.4.21** · Compose BOM **2026.09.00** ·
-compileSdk **37** · targetSdk **36** (Play floor) · minSdk **24** · JDK **17** · KSP **2.3.13**.
-
-These are **reference** versions, not a mandate: the project's `libs.versions.toml` always wins.
+Version numbers are **never restated from memory**: the project's `gradle/libs.versions.toml`
+and the overlay (`AGENTS.md` §2 in this repository) carry them, and the overlay wins over
+anything written here. Copy the real numbers from the catalog before you build or pin anything.
 Never upgrade AGP/Kotlin/Compose inside an unrelated task.
 
 Two AGP 9 facts that break every older template: the `org.jetbrains.kotlin.android` plugin must
@@ -86,13 +85,13 @@ no longer exist. Details and copy-paste build files: `references/gradle-setup.md
 
 Load only what the task needs; the references are self-contained. Design is not a matter of taste
 here: the visual spec — Material 3 roles, components, geometry, audit — lives in the sibling
-`material-3` skill and its ProCoins overlay. This skill decides the quality bar for the code; that
+`material-3` skill and its GoPinkMoney overlay. This skill decides the quality bar for the code; that
 one decides what the surface looks like.
 
 ## Shape of the code you write
 
 In **this** repository the overlay is `dev/AGENTS.md`. Copy the neighbouring screen, not a
-generic sample. ProCoins 2 is manual `AppContainer` + `appViewModel`, MVI (`handleEvent`,
+generic sample. GoPinkMoney is manual `AppContainer` + `appViewModel`, MVI (`handleEvent`,
 `UiEffect` via `MutableSharedFlow(replay = 0)`), screen state assembled in `init` — not
 `stateIn`. Hilt is not a dependency.
 

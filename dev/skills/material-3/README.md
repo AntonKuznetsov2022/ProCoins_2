@@ -12,8 +12,8 @@
 
 | Файл | Зачем |
 |---|---|
-| [`references/procoins-overlay.md`](references/procoins-overlay.md) | Привязка MD3 к правилам ProCoins 2: `Theme.kt`, `Type.kt`, `dimens.xml`, `AppScreenScaffold`, MVI, `strings.xml` |
-| `SKILL.md` → раздел «This workspace: ProCoins 2» | Короткий вход в оверлей из самого скилла |
+| [`references/procoins-overlay.md`](references/procoins-overlay.md) | Привязка MD3 к правилам GoPinkMoney: `Theme.kt`, `Type.kt`, `dimens.xml`, `AppScreenScaffold`, MVI, `strings.xml` |
+| `SKILL.md` → раздел «This workspace: GoPinkMoney» | Короткий вход в оверлей из самого скилла |
 | `dev/skills/android-kotlin/SKILL.md` → таблица «Where to look» | Обратная ссылка: код-скилл знает, где спека MD3 |
 
 Текст upstream-файлов не переписан: правки — только добавленные разделы в конце

@@ -39,7 +39,7 @@ foreach ($f in $files) {
         $f -like 'app/schemas/*' -or $f -like '*Migration*.kt' -or $f -like '*/data/local/db/AppDatabase.kt') {
         $release += $f
     } elseif ($f -like 'app/src/*.kt') { $quick += $f }
-    elseif ($f -like '*.md' -or $f -like '*/strings.xml' -or $f -like '*/dimens.xml') { $rules += $f }
+    elseif ($f -like 'dev/checks/*' -or $f -like '*.md' -or $f -like '*/strings.xml' -or $f -like '*/dimens.xml') { $rules += $f }
     else { $other += $f }
 }
 

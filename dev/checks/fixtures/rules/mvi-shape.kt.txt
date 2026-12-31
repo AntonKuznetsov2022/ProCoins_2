@@ -1,0 +1,29 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/screens/probe/ProbeViewModel.kt
+// expect: mvi-shape, mvi-shape, mvi-shape, mvi-shape, mvi-shape, mvi-shape, ui-imports-data, ui-imports-data
+package ru.procoins.reborn.ui.screens.probe
+
+import ru.procoins.reborn.data.repository.LedgerRepositoryImpl
+import ru.procoins.reborn.domain.usecase.AppUseCases
+// import ru.procoins.reborn.data.Hidden
+// sealed interface у состояния обязателен: data class ProbeUiState( в комментарии не в счёт
+
+data class ProbeUiState(val loading: Boolean, val error: String?)
+
+data class LoginUiState(val login: String)
+
+enum class ProbeUiEvent { Refresh }
+
+sealed interface ProbeUiEffect {
+    data object Close : ProbeUiEffect
+}
+
+sealed class OtherUiState
+
+sealed interface ReadyUiState {
+    data object Loading : ReadyUiState
+}
+
+class ProbeViewModel(private val useCases: AppUseCases) : ViewModel() {
+    private val repo = ru.procoins.reborn.data.repository.LedgerRepositoryImpl::class
+    fun onRefresh() = Unit
+}

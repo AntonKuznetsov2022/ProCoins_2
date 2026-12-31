@@ -3,6 +3,7 @@ package ru.procoins.reborn.data.repository
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -14,17 +15,20 @@ import ru.procoins.reborn.data.mapper.toEntity
 import ru.procoins.reborn.domain.model.Budget
 import ru.procoins.reborn.domain.model.Category
 import ru.procoins.reborn.domain.model.Dates
+import ru.procoins.reborn.domain.model.LedgerIcon
 import ru.procoins.reborn.domain.model.MonthKey
 import ru.procoins.reborn.domain.model.Subcategory
 import ru.procoins.reborn.domain.model.Tag
 import ru.procoins.reborn.domain.model.Transaction
 import ru.procoins.reborn.domain.repository.LedgerRepository
 import ru.procoins.reborn.domain.repository.SessionRepository
+import java.util.concurrent.atomic.AtomicLong
 
 /** Room — единственный источник правды; наружу отдаются только доменные модели. */
 class LedgerRepositoryImpl(
     private val database: AppDatabase,
     private val session: SessionRepository,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : LedgerRepository {
 
     override fun observeTransactions(month: MonthKey): Flow<List<Transaction>> {
@@ -39,9 +43,12 @@ class LedgerRepositoryImpl(
     }
 
     override fun observeCategories(): Flow<List<Category>> =
-        database.categories().observeActive()
-            .map { entities -> entities.map { it.toDomain() } }
-            .flowOn(Dispatchers.Default)
+        combine(
+            database.categories().observeActive(),
+            database.accounts().observeActive(),
+        ) { categories, accounts ->
+            categories.map { it.toDomain() } + accounts.map { it.toDomain() }
+        }.flowOn(Dispatchers.Default)
 
     override fun observeSubcategories(): Flow<List<Subcategory>> =
         database.subcategories().observeActive()
@@ -61,50 +68,59 @@ class LedgerRepositoryImpl(
 
     override suspend fun categoriesSnapshot(): List<Category> =
         withContext(Dispatchers.Default) {
-            database.categories().active().map { it.toDomain() }
+            database.categories().active().map { it.toDomain() } +
+                database.accounts().active().map { it.toDomain() }
+        }
+
+    override suspend fun iconsSnapshot(): List<LedgerIcon> =
+        withContext(Dispatchers.Default) {
+            database.icons().active().map { it.toDomain() }
         }
 
     override suspend fun updateAccountPositions(positions: Map<String, Int>) {
         if (positions.isEmpty()) return
         database.withTransaction {
-            positions.forEach { (id, position) -> database.categories().updatePosition(id, position) }
+            positions.forEach { (id, position) -> database.accounts().updatePosition(id, position) }
         }
     }
 
     /**
-     * Чтение строки и запись обратно — без отдельного `UPDATE`-запроса: `SUBTYPE`,
-     * `VALUE_LIMIT` и прочие поля должны уехать на сервер ровно такими, какими пришли.
+     * Правка счёта в tb_account: строка остаётся в кэше, помечается «грязной» и уходит
+     * на сервер PATCH при следующей синхронизации. Архив, позиция и версия не меняются.
      */
     override suspend fun updateAccount(
         id: String,
         name: String,
-        color: String,
-        icon: String,
+        kind: String,
+        iconId: String,
         currency: String,
-        value: Double,
-        rawType: String,
+        openingBalanceMinor: Long,
+        includeInBalance: Boolean,
+        showInReport: Boolean,
     ) {
-        val existing = database.categories().active().firstOrNull { it.id == id } ?: return
+        val existing = database.accounts().byId(id) ?: return
         if (
             existing.name == name &&
-            existing.color == color &&
-            existing.icon == icon &&
+            existing.kind == kind &&
+            existing.iconId == iconId &&
             existing.currency == currency &&
-            existing.value == value &&
-            existing.type == rawType
+            existing.openingBalanceMinor == openingBalanceMinor &&
+            existing.includeInBalance == includeInBalance &&
+            existing.showInReport == showInReport
         ) {
             return
         }
-        database.categories().upsert(
+        database.accounts().upsert(
             listOf(
                 existing.copy(
                     name = name,
-                    color = color,
-                    icon = icon,
+                    kind = kind,
+                    iconId = iconId,
                     currency = currency,
-                    value = value,
-                    type = rawType,
-                    dataUp = "",
+                    openingBalanceMinor = openingBalanceMinor,
+                    includeInBalance = includeInBalance,
+                    showInReport = showInReport,
+                    dirty = true,
                 ),
             ),
         )
@@ -141,7 +157,7 @@ class LedgerRepositoryImpl(
             name = name,
             status = ACTIVE,
             dataUp = "",
-            uid = current.uid,
+            uid = current.userId,
         )
         database.tags().upsert(listOf(entity))
         return entity.toDomain()
@@ -162,14 +178,14 @@ class LedgerRepositoryImpl(
 
     override suspend fun replaceTagLinks(transactionId: String, tagIds: Set<String>) {
         val current = session.currentSession() ?: throw SessionExpiredException()
-        val links = tagIds.sorted().mapIndexed { index, tagId ->
+        val links = tagIds.sorted().map { tagId ->
             TagLinkEntity(
-                id = newTagLinkId(index),
+                id = newTagLinkId(),
                 operationId = transactionId,
                 tagId = tagId,
                 status = ACTIVE,
                 dataUp = "",
-                uid = current.uid,
+                uid = current.userId,
             )
         }
         database.withTransaction {
@@ -183,7 +199,7 @@ class LedgerRepositoryImpl(
 
     override suspend fun save(transaction: Transaction) {
         val current = session.currentSession() ?: throw SessionExpiredException()
-        val prepared = transaction.copy(uid = transaction.uid.ifBlank { current.uid })
+        val prepared = transaction.copy(uid = transaction.uid.ifBlank { current.userId })
         database.transactions().upsert(listOf(prepared.toEntity()))
     }
 
@@ -198,7 +214,7 @@ class LedgerRepositoryImpl(
         val prepared = transactions.mapIndexed { index, transaction ->
             transaction.copy(
                 id = transaction.id.ifBlank { newId(base, index) },
-                uid = transaction.uid.ifBlank { current.uid },
+                uid = transaction.uid.ifBlank { current.userId },
                 time = transaction.time.ifBlank { time },
             ).toEntity()
         }
@@ -228,8 +244,12 @@ class LedgerRepositoryImpl(
         return candidate
     }
 
-    /** `ID` связи тега: миллисекунды + порядковый номер метки, как `TimeStamp(i)` в оригинале. */
-    private fun newTagLinkId(index: Int): String = "${System.currentTimeMillis()}$index"
+    /**
+     * `ID` связи тега: миллисекунды + сквозной счётчик процесса. Позиции покупки из чека
+     * сохраняются подряд в одну миллисекунду, поэтому одного индекса метки мало — иначе
+     * связи разных позиций получали бы одинаковый `ID` и перетирали друг друга.
+     */
+    private fun newTagLinkId(): String = "${clock()}${tagLinkSequence.incrementAndGet()}"
 
     /** `ID` метки: миллисекунды, как `TimeStamp` в оригинале; при совпадении — суффикс. */
     private suspend fun newTagId(): String {
@@ -245,6 +265,9 @@ class LedgerRepositoryImpl(
 
     private companion object {
         const val ACTIVE = 1
+
+        /** Сквозной счётчик процесса для `ID` связей тегов. */
+        val tagLinkSequence = AtomicLong()
 
         /** Размер пачки для `IN (?)`: меньше лимита переменных SQLite. */
         const val TAG_QUERY_CHUNK = 400

@@ -5,7 +5,7 @@
 1. Compose @Preview → PNG (скил compose-preview / compose-render).
    Рендер реального кода без устройства (Robolectric). Самый точный: 1:1 с тем, что
    будет в приложении; поддерживает тёмную тему, font scale, multi-preview и
-   ATF-проверки (compose-render check a11y). Использовать для итераций и приёмки.
+   ATF-проверки (compose-preview check a11y). Использовать для итераций и приёмки.
 2. Каталог компонентов (скил compose-catalog, preview.coo.ee, каталоги m3 и wear-m3).
    Смотреть/рендерить библиотечные M3-компоненты без проекта и сборки; каталог
    публикует и гайдлайны (ui-builder.guidelines.json), по которым работает

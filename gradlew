@@ -17,6 +17,40 @@ if [ -n "${DSH_SESSION_ID:-}" ] && [ -z "${DSH_GRADLE_SCOPE:-}" ]; then
     fi
 fi
 
+# DSH: в песочнице workspace-write ~/.gradle доступен только для чтения, а Gradle
+# пишет туда дистрибутив, lock-файлы и кэши. Тогда работаем из каталога сборки:
+# берём уже установленный дистрибутив wrapper'а, зависимости — из read-only кэша,
+# а file watching отключаем (в bwrap нативная проверка файловых систем падает).
+_dsh_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+_dsh_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+_dsh_probe="$_dsh_user_home/.dsh-write-probe.$$"
+if [ ! -d "$_dsh_user_home" ] || ( : > "$_dsh_probe" ) 2>/dev/null; then
+    rm -f "$_dsh_probe"
+else
+    export GRADLE_USER_HOME="$_dsh_root/build/dsh-gradle-home"
+    mkdir -p "$GRADLE_USER_HOME"
+    if [ ! -f "$GRADLE_USER_HOME/gradle.properties" ]; then
+        printf 'org.gradle.vfs.watch=false\n' > "$GRADLE_USER_HOME/gradle.properties"
+    fi
+    if [ -d "$HOME/.gradle/caches" ]; then
+        export GRADLE_RO_DEP_CACHE="$HOME/.gradle/caches"
+    fi
+    export XDG_DATA_HOME="$GRADLE_USER_HOME/xdg-data"
+    _dsh_version=$(sed -n 's|^distributionUrl=.*gradle-\([0-9][0-9.]*\)-bin\.zip.*$|\1|p' "$_dsh_root/gradle/wrapper/gradle-wrapper.properties" | head -n 1)
+    if [ -n "$_dsh_version" ]; then
+        for _dsh_gradle in "$HOME/.gradle/wrapper/dists/gradle-${_dsh_version}-bin"/*/gradle-*/bin/gradle; do
+            if [ -x "$_dsh_gradle" ]; then
+                exec "$_dsh_gradle" "$@"
+            fi
+        done
+    fi
+    for _dsh_gradle in "$HOME"/.gradle/wrapper/dists/gradle-*-bin/*/gradle-*/bin/gradle; do
+        if [ -x "$_dsh_gradle" ]; then
+            exec "$_dsh_gradle" "$@"
+        fi
+    done
+fi
+
 #
 # Copyright © 2015 the original authors.
 #

@@ -1,0 +1,22 @@
+// expect: none
+package ru.procoins.reborn.domain.probe
+
+import java.util.Collections
+
+fun probe(items: List<Int>, ids: List<Long>, name: String?): Int {
+    if (ids.isNotEmpty()) items.forEach { save(it, ids) }
+    val flag = if (items.size > 3) items.first() else 0
+    val single = items.size == 1
+    val notNull = !name.isNullOrEmpty()
+    val big = items.count { it > 3 }
+    val total = items.sumOf { it * 2 }
+    val desc = items.sortedDescending()
+    val top = maxOf(1, 2)
+    val rounded = Math.round(1.5)
+    val today = java.time.LocalDate.now()
+    val names = listOfNotNull(name, "x")
+    val safe = name.orEmpty()
+    // if (items.isEmpty()) return emptyList()
+    // val empty = items.size == 0
+    return if (items.isEmpty()) 0 else total
+}

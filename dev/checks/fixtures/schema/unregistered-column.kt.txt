@@ -1,0 +1,17 @@
+// schemas: 1=entries(id) 2=entries(id,note)
+// expect: schema-all,schema-column
+abstract class AppDatabase {
+    companion object {
+        const val VERSION = 2
+    }
+}
+
+object AppMigrations {
+    private val V1_TO_V2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX idx ON entries(id)")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf()
+}

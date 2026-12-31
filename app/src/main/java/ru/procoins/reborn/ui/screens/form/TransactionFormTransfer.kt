@@ -2,28 +2,18 @@ package ru.procoins.reborn.ui.screens.form
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import ru.procoins.reborn.R
-import ru.procoins.reborn.ui.theme.AppType
+import ru.procoins.reborn.domain.model.TransactionKind
 
 /**
- * Поля перевода «Со счёта (из)» → «На счёт (в)»: источники — счета, приёмники — счета и цели.
- * Каждый — select-field «Пульса» с иконкой направления и двумя строками.
+ * Поля перевода: источник → приёмник, иконка карты у обоих, без подписей. Источники — счета,
+ * приёмники — счета и цели; примечание о балансе в форме не показывается.
  */
 @Composable
 internal fun TransferAccountFields(
@@ -34,46 +24,26 @@ internal fun TransferAccountFields(
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.section_gap)),
     ) {
         FormSelectDropdown(
-            icon = Icons.Outlined.ArrowUpward,
-            label = stringResource(R.string.form_transfer_from),
-            options = state.accounts.map { DropdownOption(it.id, it.name) },
+            icon = Icons.Outlined.CreditCard,
+            options = state.accounts.map {
+                it.toDropdownOption(TransactionKind.Transfer, state.accountBalances[it.id])
+            },
             selectedId = state.accountId,
             onSelected = { onEvent(FormUiEvent.AccountSelected(it)) },
             testTag = "form_account",
             optionTagPrefix = "form_account_option",
+            title = stringResource(R.string.transaction_sheet_account),
         )
         FormSelectDropdown(
-            icon = Icons.Outlined.ArrowDownward,
-            label = stringResource(R.string.form_transfer_to),
-            options = state.destinations.map { DropdownOption(it.id, it.name) },
+            icon = Icons.Outlined.CreditCard,
+            options = state.destinations.map {
+                it.toDropdownOption(TransactionKind.Transfer, state.accountBalances[it.id])
+            },
             selectedId = state.destinationId,
             onSelected = { onEvent(FormUiEvent.DestinationSelected(it)) },
             testTag = "form_destination",
             optionTagPrefix = "form_destination_option",
-        )
-    }
-}
-
-/** Примечание перевода под формой: общий баланс при переводе между своими счетами не меняется. */
-@Composable
-internal fun TransferBalanceNote(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_sm)),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Info,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(dimensionResource(R.dimen.icon_size_small)),
-        )
-        Text(
-            text = stringResource(R.string.form_balance_note),
-            style = AppType.supporting,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            title = stringResource(R.string.form_sheet_destination),
         )
     }
 }

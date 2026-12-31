@@ -21,7 +21,7 @@ import ru.procoins.reborn.data.local.db.AppDatabase
 import ru.procoins.reborn.data.local.db.AppMigrations
 import java.io.File
 
-/** Room: DAO, мягкое удаление/DATA_UP, скрытые поля протокола и миграции v1→v3. */
+/** Room: DAO, мягкое удаление/DATA_UP, скрытые поля протокола и миграции v1→v6. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RoomDataTest {
@@ -103,11 +103,11 @@ class RoomDataTest {
     }
 
     @Test
-    fun `категории — порядок, смена позиции и грязные строки`() = runBlocking {
+    fun `категории — порядок и грязные строки`() = runBlocking {
         db.categories().upsert(
             listOf(
                 categoryEntity(id = "c2", position = 2, name = "Еда", value = 500.0, valueLimit = 900.0),
-                categoryEntity(id = "c0", position = 0, name = "Карта", type = "purse"),
+                categoryEntity(id = "c0", position = 0, name = "Карта"),
                 categoryEntity(id = "c1", position = 1, name = "Скрытая", status = 0),
                 categoryEntity(id = "c3", position = 1, name = "Чужая", uid = "u2"),
             ),
@@ -119,20 +119,46 @@ class RoomDataTest {
         assertEquals(500.0, db.categories().active().first { it.id == "c2" }.value, DELTA)
         assertTrue(db.categories().dirty().any { it.id == "c0" })
 
-        db.categories().updatePosition("c0", 9)
-        val moved = db.categories().active().first { it.id == "c0" }
-        assertEquals(9, moved.position)
-        assertEquals("", moved.dataUp)
-        assertTrue(db.categories().dirty().any { it.id == "c0" })
-
+        assertEquals("", db.categories().active().first { it.id == "c0" }.dataUp)
         db.categories().markPushed("c0", "2026-10-10 10:00:00")
         assertEquals("2026-10-10 10:00:00", db.categories().maxDataUp("u1"))
         assertFalse(db.categories().dirty().any { it.id == "c0" })
 
         db.categories().clearForUser("u2")
-        assertEquals(listOf("c2", "c0"), db.categories().active().map { it.id })
+        assertEquals(listOf("c0", "c2"), db.categories().active().map { it.id })
         db.categories().clearForUser("u1")
         assertTrue(db.categories().active().isEmpty())
+    }
+
+    @Test
+    fun `счета и иконки фильтруются, сортируются и очищаются по владельцу`() = runBlocking {
+        db.accounts().upsert(
+            listOf(
+                accountEntity(id = "a2", position = 2),
+                accountEntity(id = "a1", position = 1),
+                accountEntity(id = "a3", position = 0, archived = true),
+                accountEntity(id = "a4", position = 3, deletedAt = "2026-12-30"),
+                accountEntity(id = "a5", position = 4, owner = "u2"),
+            ),
+        )
+        db.icons().upsert(
+            listOf(
+                iconEntity(id = "i2", position = 2),
+                iconEntity(id = "i1", position = 1),
+                iconEntity(id = "i3", position = 0, active = false),
+            ),
+        )
+
+        assertEquals(listOf("a1", "a2", "a5"), db.accounts().active().map { it.id })
+        assertEquals(listOf("i1", "i2"), db.icons().active().map { it.id })
+        db.accounts().updatePosition("a1", 5)
+        assertTrue(db.accounts().byId("a1")!!.dirty)
+        assertEquals(listOf("a2", "a5", "a1"), db.accounts().active().map { it.id })
+
+        db.accounts().clearForOwner("u1")
+        assertEquals(listOf("a5"), db.accounts().all().map { it.id })
+        db.icons().clear()
+        assertTrue(db.icons().active().isEmpty())
     }
 
     @Test
@@ -259,7 +285,7 @@ class RoomDataTest {
     }
 
     @Test
-    fun `миграции v1-v3 сохраняют строки и добавляют оба индекса`() = runBlocking {
+    fun `миграции v1-v6 сохраняют строки и добавляют индексы и новые таблицы`() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val name = "migration-v1-v3.db"
         context.deleteDatabase(name)
@@ -319,9 +345,79 @@ class RoomDataTest {
             }
             assertTrue(indexes.contains("index_transactions_status_data_time"))
             assertTrue(indexes.contains("index_transactions_id_split"))
-            assertEquals(3, check.version)
+            assertTrue(indexes.contains("index_investments_owner_status"))
+            val tables = mutableSetOf<String>()
+            check.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
+                while (cursor.moveToNext()) tables += cursor.getString(0)
+            }
+            assertTrue(
+                tables.containsAll(
+                    setOf(
+                        "securities", "quotes", "investments", "investment_sync_state",
+                        "accounts", "icons",
+                    ),
+                ),
+            )
+            assertEquals(6, check.version)
         } finally {
             check.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun `миграция v5-v6 проставляет server_id существующим счетам и статьям`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "migration-v5-v6.db"
+        context.deleteDatabase(name)
+        val file = context.getDatabasePath(name).apply { parentFile?.mkdirs() }
+        val schema = JSONObject(schemaFile(5).readText()).getJSONObject("database")
+
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                raw.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                val indices = entity.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) {
+                    raw.execSQL(
+                        indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table),
+                    )
+                }
+            }
+            raw.execSQL(
+                "INSERT INTO accounts (" +
+                    "id,name,kind,currency,opening_balance_minor,position,archived," +
+                    "include_in_balance,show_in_report,icon_id,version,owner,deleted_at,dirty) VALUES (" +
+                    "'acc-1','Карта','card','RUB',1000,1,0,1,1,'',1,'u1','',0)",
+            )
+            raw.execSQL(
+                "INSERT INTO categories (" +
+                    "id,type,icon,value,currency,status,name,color,color_false,phone,position," +
+                    "show_in_report,subtype,value_limit,multicurrency,data_up,uid) VALUES (" +
+                    "'cat-1','expense','',0.0,'RUB',1,'Еда','','','',1,1,'',0.0,'','','u1')",
+            )
+            raw.version = 5
+        } finally {
+            raw.close()
+        }
+
+        val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(*AppMigrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val account = migrated.accounts().byId("acc-1")
+            assertNotNull(account)
+            assertEquals("acc-1", account!!.serverId)
+            val category = migrated.categories().dirty().firstOrNull { it.id == "cat-1" }
+            assertNotNull(category)
+            assertEquals("cat-1", category!!.serverId)
+            assertTrue(migrated.categories().pendingSync().isEmpty())
+        } finally {
+            migrated.close()
             context.deleteDatabase(name)
         }
     }

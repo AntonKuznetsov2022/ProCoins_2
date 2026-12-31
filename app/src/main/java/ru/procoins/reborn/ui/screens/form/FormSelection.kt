@@ -14,7 +14,8 @@ internal data class FormSelection(
 /**
  * Начальные значения формы: исходная операция важнее первого элемента списка. Без учёта
  * `transaction` правка молча подставляла первую статью и первый счёт, и сохранение
- * переписывало операцию.
+ * переписывало операцию. Для новой операции незаполненный счёт берётся из
+ * [defaultAccountId] — звезды на счёте, а без неё остаётся первый элемент списка.
  */
 internal fun resolveFormSelection(
     kind: TransactionKind,
@@ -26,6 +27,7 @@ internal fun resolveFormSelection(
     restoredCategory: String? = null,
     restoredAccount: String? = null,
     restoredDestination: String? = null,
+    defaultAccountId: String? = null,
 ): FormSelection {
     // Если пользователь сменил тип операции, поля исходной операции к новой форме не относятся.
     val original = transaction?.takeIf { kind == originalKind }
@@ -41,8 +43,10 @@ internal fun resolveFormSelection(
         else -> null
     }
 
+    val defaultAccount = defaultAccountId?.takeIf { id -> accounts.any { it.id == id } }
     val accountId = account
         ?.takeIf { id -> accounts.any { it.id == id } }
+        ?: defaultAccount
         ?: accounts.firstOrNull()?.id.orEmpty()
     val categoryId = category
         ?.takeIf { id -> categories.any { it.id == id } }
@@ -50,7 +54,7 @@ internal fun resolveFormSelection(
     val destinationId = destination
         ?.takeIf { id -> destinations.any { it.id == id } }
         ?.takeIf { kind != TransactionKind.Transfer || it != accountId }
-        ?: defaultDestination(kind, destinations, accountId)
+        ?: defaultDestination(kind, destinations, accountId, defaultAccount)
     return FormSelection(categoryId = categoryId, accountId = accountId, destinationId = destinationId)
 }
 
@@ -58,12 +62,17 @@ internal fun defaultDestination(
     kind: TransactionKind,
     destinations: List<Category>,
     accountId: String,
+    defaultAccountId: String? = null,
 ): String = when (kind) {
     TransactionKind.Transfer -> destinations
         .firstOrNull { it.id != accountId && it.isAccount }
         ?.id
         ?: destinations.firstOrNull { it.id != accountId }?.id
 
-    TransactionKind.Income -> destinations.firstOrNull { it.isAccount }?.id
+    TransactionKind.Income -> defaultAccountId
+        ?.let { id -> destinations.firstOrNull { it.id == id && it.isAccount } }
+        ?.id
+        ?: destinations.firstOrNull { it.isAccount }?.id
+
     else -> null
 }.orEmpty()

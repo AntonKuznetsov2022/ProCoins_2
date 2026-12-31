@@ -1,12 +1,17 @@
 package ru.procoins.reborn.data.mapper
 
+import ru.procoins.reborn.data.local.entity.AccountEntity
 import ru.procoins.reborn.data.local.entity.BudgetEntity
 import ru.procoins.reborn.data.local.entity.CategoryEntity
+import ru.procoins.reborn.data.local.entity.IconEntity
 import ru.procoins.reborn.data.local.entity.SubcategoryEntity
 import ru.procoins.reborn.data.local.entity.TagEntity
 import ru.procoins.reborn.data.local.entity.TransactionEntity
 import ru.procoins.reborn.domain.model.Budget
 import ru.procoins.reborn.domain.model.Category
+import ru.procoins.reborn.domain.model.IconScope
+import ru.procoins.reborn.domain.model.IconStyle
+import ru.procoins.reborn.domain.model.LedgerIcon
 import ru.procoins.reborn.domain.model.Subcategory
 import ru.procoins.reborn.domain.model.Tag
 import ru.procoins.reborn.domain.model.Transaction
@@ -71,6 +76,40 @@ fun CategoryEntity.toDomain(): Category = Category(
     showInReport = showInReport != 0,
     position = position,
     status = status,
+)
+
+/**
+ * Счёт из tb_account в общую доменную модель справочников. `COLOR` больше нет — цвет
+ * для счетов не используется; `ICON` — id записи tb_icon, а не старый токен листа ProCoins.
+ * `TYPE` здесь — совместимость для расчётов и раздела «Учитывать в балансе».
+ */
+fun AccountEntity.toDomain(): Category = Category(
+    id = id,
+    name = name,
+    rawType = if (includeInBalance) "purse" else "purse_done",
+    color = "",
+    currency = currency,
+    icon = iconId,
+    subtype = kind,
+    value = openingBalanceMinor / 100.0,
+    valueLimit = 0.0,
+    showInReport = showInReport,
+    position = position,
+    status = if (archived || deletedAt.isNotBlank()) 0 else 1,
+)
+
+fun IconEntity.toDomain(): LedgerIcon = LedgerIcon(
+    id = id,
+    code = code,
+    iconName = iconName,
+    style = IconStyle.of(style),
+    labelRu = labelRu,
+    scopes = scopes.split(',')
+        .mapNotNull { IconScope.of(it) }
+        .toSet(),
+    logo = logo.takeIf { it.isNotBlank() },
+    position = position,
+    active = active,
 )
 
 fun SubcategoryEntity.toDomain(): Subcategory = Subcategory(

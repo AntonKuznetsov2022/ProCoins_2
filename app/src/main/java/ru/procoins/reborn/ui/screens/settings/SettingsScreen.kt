@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ButtonDefaults
@@ -72,22 +72,22 @@ fun SettingsScreen(
     onSetupPin: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onInvestments: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: SettingsViewModel = appViewModel {
         SettingsViewModel(
             observeEmail = it.observeEmail,
-            observeAutoSync = it.observeAutoSync,
             observeLastSync = it.observeLastSync,
             countTransactions = it.countTransactions,
             synchronize = it.synchronize,
             exportCsv = it.exportCsv,
             logoutUseCase = it.logout,
-            setAutoSyncUseCase = it.setAutoSync,
             observeAppLock = it.observeAppLock,
             disableAppLock = it.disableAppLock,
             setBiometric = it.setBiometric,
             observeReceiptQuota = it.observeReceiptQuota,
+            refreshReceiptQuota = it.refreshReceiptQuota,
             observeThemeMode = it.observeThemeMode,
             setThemeMode = it.setThemeMode,
             // Проверку делает use case на фоновом диспетчере, а не первый кадр вкладки.
@@ -110,6 +110,7 @@ fun SettingsScreen(
         onSetupPin = onSetupPin,
         onBack = onBack,
         modifier = modifier,
+        onInvestments = onInvestments,
     )
 }
 
@@ -121,6 +122,7 @@ fun SettingsContent(
     onSetupPin: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onInvestments: () -> Unit = {},
 ) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var confirmLockDisable by rememberSaveable { mutableStateOf(false) }
@@ -145,6 +147,7 @@ fun SettingsContent(
                 onLogoutRequested = { confirmLogout = true },
                 onAppLockEnableRequested = onSetupPin,
                 onAppLockDisableRequested = { confirmLockDisable = true },
+                onInvestments = onInvestments,
             )
         }
     }
@@ -186,6 +189,7 @@ private fun SettingsList(
     onLogoutRequested: () -> Unit,
     onAppLockEnableRequested: () -> Unit,
     onAppLockDisableRequested: () -> Unit,
+    onInvestments: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -211,6 +215,28 @@ private fun SettingsList(
                 KeyValueRow(
                     label = stringResource(R.string.settings_local_operations),
                     value = state.localOperations.toString(),
+                )
+            }
+        }
+
+        item(key = "investments") {
+            AppCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.TrendingUp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                    )
+                    Spacer(Modifier.size(dimensionResource(R.dimen.space_sm)))
+                    SectionHeader(stringResource(R.string.invest_title))
+                }
+                Spacer(Modifier.height(dimensionResource(R.dimen.space_sm)))
+                AppOutlinedButton(
+                    text = stringResource(R.string.invest_open),
+                    onClick = onInvestments,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_investments"),
                 )
             }
         }
@@ -330,23 +356,17 @@ private fun SettingsList(
             }
         }
 
-        item(key = "auto_sync") {
+        item(key = "sync") {
             AppCard(Modifier.fillMaxWidth()) {
-                AppSwitchRow(
-                    title = stringResource(R.string.settings_auto_sync),
-                    hint = stringResource(R.string.settings_auto_sync_hint),
-                    checked = state.autoSync,
-                    onCheckedChange = { onEvent(SettingsUiEvent.AutoSyncChanged(it)) },
-                    switchTag = "switch_auto_sync",
-                )
-                Spacer(Modifier.height(dimensionResource(R.dimen.space_sm)))
                 AppButton(
                     text = stringResource(R.string.settings_sync_now),
                     onClick = { onEvent(SettingsUiEvent.SyncNow) },
                     enabled = !state.busy,
                     loading = state.busy,
                     icon = Icons.Filled.Refresh,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_sync_now"),
                 )
             }
         }
@@ -361,26 +381,6 @@ private fun SettingsList(
                     enabled = !state.busy,
                     icon = Icons.Filled.Download,
                     modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        item(key = "compatibility") {
-            AppCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Shield,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                    )
-                    Spacer(Modifier.size(dimensionResource(R.dimen.space_sm)))
-                    SectionHeader(stringResource(R.string.settings_compatibility))
-                }
-                Spacer(Modifier.height(dimensionResource(R.dimen.space_sm)))
-                Text(
-                    text = stringResource(R.string.settings_compatibility_body),
-                    style = AppType.supporting,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -441,15 +441,24 @@ private fun shareCsv(context: Context, file: File) {
     context.startActivity(Intent.createChooser(intent, context.getString(R.string.settings_share_csv)))
 }
 
-@Preview(name = "Settings · Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
-@Preview(name = "Settings · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "Settings · Light",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+    heightDp = 1_400,
+)
+@Preview(
+    name = "Settings · Dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    heightDp = 1_400,
+)
 @Composable
 private fun SettingsContentPreview() {
     ProCoinsTheme {
         SettingsContent(
             state = SettingsUiState.Content(
                 email = "user@example.com",
-                autoSync = true,
                 lastSyncAt = 1_761_303_600_000L,
                 localOperations = 128,
                 busy = false,

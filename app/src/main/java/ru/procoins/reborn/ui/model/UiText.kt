@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import ru.procoins.reborn.R
 import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppError
+import ru.procoins.reborn.domain.model.InvestmentValidation
 import ru.procoins.reborn.domain.model.PinError
 import ru.procoins.reborn.domain.model.SyncReport
 import ru.procoins.reborn.domain.model.TransactionValidation
@@ -28,14 +29,33 @@ fun UiText.resolve(context: Context): String = when (this) {
 fun AppError.toUiText(): UiText = when (this) {
     AppError.SessionExpired -> UiText.Res(R.string.error_session_expired)
     AppError.Network -> UiText.Res(R.string.error_network)
+    AppError.InvalidCredentials -> UiText.Res(R.string.error_invalid_credentials)
+    AppError.EmailRequired -> UiText.Res(R.string.register_error_email_empty)
+    AppError.InvalidEmail -> UiText.Res(R.string.register_error_email_invalid)
+    AppError.EmailTaken -> UiText.Res(R.string.register_error_email_taken)
+    AppError.PasswordTooShort -> UiText.Res(R.string.register_error_password_short)
+    AppError.PasswordsMismatch -> UiText.Res(R.string.register_error_password_mismatch)
+    AppError.RateLimited -> UiText.Res(R.string.error_rate_limited)
     is AppError.Server -> UiText.Res(R.string.error_server)
     is AppError.MalformedResponse -> UiText.Res(R.string.error_malformed)
     AppError.NotFound -> UiText.Res(R.string.error_receipt_not_found)
+    AppError.Conflict -> UiText.Res(R.string.error_conflict)
     is AppError.ReceiptQuotaExceeded -> UiText.Res(
         R.string.error_receipt_quota,
         listOf(limit, quotaMoment(Instant.ofEpochMilli(resetsAt))),
     )
     is AppError.Unexpected -> UiText.Res(R.string.error_unexpected)
+}
+
+fun InvestmentValidation.toUiText(): UiText = when (this) {
+    InvestmentValidation.TypeMissing -> UiText.Res(R.string.invest_error_type)
+    InvestmentValidation.SecurityMissing -> UiText.Res(R.string.invest_error_security)
+    InvestmentValidation.AccountMissing -> UiText.Res(R.string.invest_error_account)
+    InvestmentValidation.QuantityInvalid -> UiText.Res(R.string.invest_error_qty)
+    InvestmentValidation.PriceInvalid -> UiText.Res(R.string.invest_error_price)
+    InvestmentValidation.ValueInvalid -> UiText.Res(R.string.invest_error_value)
+    InvestmentValidation.DateInvalid -> UiText.Res(R.string.invest_error_date)
+    InvestmentValidation.TimeInvalid -> UiText.Res(R.string.invest_error_time)
 }
 
 fun TransactionValidation.toUiText(): UiText = when (this) {

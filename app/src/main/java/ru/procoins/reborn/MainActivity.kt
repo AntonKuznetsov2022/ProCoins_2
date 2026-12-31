@@ -1,7 +1,6 @@
 package ru.procoins.reborn
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -24,9 +23,9 @@ import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import ru.procoins.reborn.di.AppContainer
-import ru.procoins.reborn.domain.model.Session
 import ru.procoins.reborn.domain.model.ThemeMode
 import ru.procoins.reborn.ui.LocalContainer
 import ru.procoins.reborn.ui.components.findActivity
@@ -40,6 +39,9 @@ import ru.procoins.reborn.ui.theme.ProCoinsTheme
 class MainActivity : FragmentActivity() {
 
     private val container by lazy { (application as ProCoinsApp).container }
+
+    /** Подписка на сессию живёт, пока Activity на переднем плане: возврат в приложение синкает. */
+    private var sessionSyncJob: Job? = null
 
     /**
      * Системный масштаб шрифта не применяется: размеры текста заданы токенами `AppType`, и это
@@ -65,7 +67,6 @@ class MainActivity : FragmentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
-        importDebugSessionIfRequested()
 
         setContent {
             CompositionLocalProvider(LocalContainer provides container) {
@@ -123,36 +124,23 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         container.appLockSession.onForeground()
-    }
-
-    override fun onStop() {
-        container.appLockSession.onBackground()
-        super.onStop()
-    }
-
-    /**
-     * Только для debug-сборки: позволяет подставить сессию, полученную CLI-клиентом,
-     * чтобы проверить синхронизацию без ввода пароля.
-     *   adb shell am start -n ru.procoins.reborn/.MainActivity \
-     *     --es debug_uid UID --es debug_ssid SSID --es debug_sspc SSPC --es debug_email EMAIL
-     */
-    private fun importDebugSessionIfRequested() {
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
-        val uid = intent?.getStringExtra("debug_uid") ?: return
-        val ssid = intent.getStringExtra("debug_ssid") ?: return
-        val sspc = intent.getStringExtra("debug_sspc").orEmpty()
-        val email = intent.getStringExtra("debug_email").orEmpty()
-
-        lifecycleScope.launch {
-            container.sessionRepository.saveSession(Session(uid, ssid, sspc, email))
+        sessionSyncJob?.cancel()
+        sessionSyncJob = lifecycleScope.launch {
             try {
-                container.syncRepository.sync()
+                container.ensureSession()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // debug-импорт сессии не должен ронять приложение из-за синхронизации
+                // Вход не должен падать из-за проверки сессии; сеть ещё попробует синк.
             }
-            intent?.removeExtra("debug_uid")
+            container.observeForegroundSync.observe()
         }
+    }
+
+    override fun onStop() {
+        sessionSyncJob?.cancel()
+        sessionSyncJob = null
+        container.appLockSession.onBackground()
+        super.onStop()
     }
 }

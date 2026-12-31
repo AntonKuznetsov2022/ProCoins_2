@@ -1,16 +1,29 @@
 package ru.procoins.reborn.ui.screens.form
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +41,7 @@ import ru.procoins.reborn.domain.model.TransactionKind
 import ru.procoins.reborn.ui.ComposeTestBase
 import ru.procoins.reborn.ui.format.receiptStamp
 import ru.procoins.reborn.ui.model.UiText
+import ru.procoins.reborn.ui.theme.AppType
 
 /** Форма операции: Loading/Content, вид операции, поля, позиции, чек, удаление и сохранение. */
 @RunWith(RobolectricTestRunner::class)
@@ -114,8 +128,10 @@ class TransactionFormScreenTest : ComposeTestBase() {
         content(state, events)
 
         compose.onNodeWithTag("form_kind_Income").assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.form_income_category)).assertExists()
-        compose.onNodeWithText(text(R.string.form_income_account)).assertExists()
+        compose.onNodeWithText("С категории").assertDoesNotExist()
+        compose.onNodeWithText("На счёт").assertDoesNotExist()
+        compose.onNodeWithText("Зарплата").assertExists()
+        compose.onNodeWithText("Карта").assertExists()
         compose.onNodeWithTag("form_category").assertExists()
         compose.onNodeWithTag("form_account").assertExists()
         // По макету статьи идут раньше счёта.
@@ -124,7 +140,7 @@ class TransactionFormScreenTest : ComposeTestBase() {
         assertTrue(categoryTop < accountTop)
         compose.onNodeWithTag("form_amount").assertTextContains("350")
         compose.onNodeWithTag("form_scan").assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.checkout_lines).uppercase()).assertDoesNotExist()
+        compose.onNodeWithTag("form_line_category_l1").assertDoesNotExist()
         compose.onNodeWithTag("form_add_line").assertDoesNotExist()
         compose.onNodeWithText(text(R.string.form_save_income)).assertExists()
         // У дохода позиций нет, поэтому комментарий остаётся общим полем сверху.
@@ -146,6 +162,69 @@ class TransactionFormScreenTest : ComposeTestBase() {
         content(state)
 
         compose.onNodeWithTag("form_amount_plus").assertDoesNotExist()
+    }
+
+    @Test
+    fun accountAndCategoryOpenSheetsWithSelectedOptionAndEmitChoice() {
+        val events = mutableListOf<FormUiEvent>()
+        content(
+            form().copy(accountBalances = mapOf("a1" to 1_234.0, "a2" to 500.0)),
+            events,
+        )
+
+        compose.onNodeWithTag("form_account").performClick()
+        compose.waitForIdle()
+        // Счёт «Наличные» есть в шторке, текущий «Карта» выделен; справа — остатки.
+        compose.onNodeWithTag("form_account_option_a2").assertExists()
+        compose.onNodeWithTag("form_account_option_a2").assertTextContains(Money.format(500.0))
+        compose.onNodeWithTag("form_account_option_a1").assertIsSelected()
+        compose.onNodeWithTag("form_account_option_a2").performClick()
+        assertEquals(FormUiEvent.AccountSelected("a2"), events.last())
+
+        compose.onNodeWithTag("form_category").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("form_category_option_c2").assertExists()
+        compose.onNodeWithTag("form_category_option_c1").assertIsSelected()
+        compose.onNodeWithTag("form_category_option_c2").performClick()
+        assertEquals(FormUiEvent.CategorySelected("c2"), events.last())
+    }
+
+    @Test
+    fun incomeAccountSheetShowsBalances() {
+        val state = form(
+            kind = TransactionKind.Income,
+            lines = listOf(FormLineUi(key = "l1", subcategoryId = "", amount = "500")),
+        ).copy(
+            categories = listOf(salary, bonus),
+            categoryId = "i1",
+            accountBalances = mapOf("a1" to 1_234.0, "a2" to 500.0),
+        )
+        content(state)
+
+        compose.onNodeWithTag("form_account").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("form_account_option_a2").assertTextContains(Money.format(500.0))
+        compose.onNodeWithTag("form_account_option_a1").assertTextContains(Money.format(1_234.0))
+    }
+
+    @Test
+    fun transferAccountSheetsShowBalances() {
+        val events = mutableListOf<FormUiEvent>()
+        val state = form(
+            kind = TransactionKind.Transfer,
+            amount = "500",
+            lines = emptyList(),
+        ).copy(accountBalances = mapOf("a1" to 1_234.0, "a2" to 500.0))
+        content(state, events)
+
+        compose.onNodeWithTag("form_account").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("form_account_option_a2").assertTextContains(Money.format(500.0))
+        compose.onNodeWithTag("form_account_option_a1").performClick()
+        compose.onNodeWithTag("form_destination").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("form_destination_option_a2").assertTextContains(Money.format(500.0))
+        compose.onNodeWithTag("form_destination_option_a1").assertTextContains(Money.format(1_234.0))
     }
 
     @Test
@@ -202,7 +281,7 @@ class TransactionFormScreenTest : ComposeTestBase() {
         )
         content(state)
 
-        compose.onNodeWithText(text(R.string.checkout_lines).uppercase()).assertExists()
+        compose.onNodeWithTag("form_line_category_l1").assertTextContains("Без подкатегории")
         compose.onNodeWithTag("form_amount_total").assertExists()
         // В split-правке дохода позиции видны — комментарий у каждой, общего поля сверху нет.
         compose.onNodeWithTag("form_line_comment_l1").assertExists()
@@ -229,7 +308,7 @@ class TransactionFormScreenTest : ComposeTestBase() {
         compose.onNodeWithTag("form_category").assertExists()
         compose.onNodeWithText("24 октября 2026").assertExists()
         compose.onNodeWithContentDescription(text(R.string.form_date_pick)).assertExists()
-        compose.onNodeWithText(text(R.string.checkout_lines).uppercase()).assertExists()
+        compose.onNodeWithTag("form_line_category_l1").assertTextContains("Без подкатегории")
         compose.onNodeWithText(text(R.string.checkout_add_line).uppercase()).assertExists()
         compose.onNodeWithTag("form_scan").assertIsDisplayed()
         compose.onNodeWithTag("form_save").performScrollTo().assertIsDisplayed()
@@ -244,12 +323,30 @@ class TransactionFormScreenTest : ComposeTestBase() {
     }
 
     @Test
-    fun kindSwitchUsesSharedChipRowHeight() {
+    fun formPageSwipeSwitchesKind() {
+        val events = mutableListOf<FormUiEvent>()
+        content(form(), events)
+        compose.onNodeWithTag("form_page").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(listOf<FormUiEvent>(FormUiEvent.KindChanged(TransactionKind.Income)), events)
+        // Порядок видов: расход → доход → перевод и обратно, без перескоков.
+        assertEquals(TransactionKind.Income, nextFormKind(TransactionKind.Expense))
+        assertEquals(TransactionKind.Transfer, nextFormKind(TransactionKind.Income))
+        assertEquals(null, nextFormKind(TransactionKind.Transfer))
+        assertEquals(TransactionKind.Income, previousFormKind(TransactionKind.Transfer))
+        assertEquals(TransactionKind.Expense, previousFormKind(TransactionKind.Income))
+        assertEquals(null, previousFormKind(TransactionKind.Expense))
+    }
+
+    @Test
+    fun kindSwitchUsesConnectedButtonGroupHeight() {
         content(form())
-        // Тот же FilterChip/AppChipRow, что и у фильтров на других экранах: высота 32.
-        compose.onNodeWithTag("form_kind_Expense").assertHeightIsEqualTo(32.dp)
-        compose.onNodeWithTag("form_kind_Income").assertHeightIsEqualTo(32.dp)
-        compose.onNodeWithTag("form_kind_Transfer").assertHeightIsEqualTo(32.dp)
+        // M3 Expressive connected button group: ToggleButton 40, без иконок; выбор — капсулой.
+        listOf("Expense", "Income", "Transfer").forEach { name ->
+            compose.onNodeWithTag("form_kind_$name")
+                .assertHeightIsEqualTo(40.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
     }
 
     @Test
@@ -263,7 +360,7 @@ class TransactionFormScreenTest : ComposeTestBase() {
     }
 
     @Test
-    fun expenseCommentIsHiddenAboveAndShownUnderEachPosition() {
+    fun expenseCommentIsShownAboveSubcategoryAndSumInEachPosition() {
         val events = mutableListOf<FormUiEvent>()
         val state = form(
             lines = listOf(
@@ -277,11 +374,11 @@ class TransactionFormScreenTest : ComposeTestBase() {
         compose.onNodeWithTag("form_line_comment_l1").assertExists()
         compose.onNodeWithTag("form_line_comment_l2").assertExists()
         compose.onNodeWithTag("form_line_comment_l1").assertTextContains("Молоко")
-        val categoryBottom = compose.onNodeWithTag("form_line_category_l1")
+        val commentBottom = compose.onNodeWithTag("form_line_comment_l1")
             .fetchSemanticsNode().boundsInRoot.bottom
-        val commentTop = compose.onNodeWithTag("form_line_comment_l1")
+        val categoryTop = compose.onNodeWithTag("form_line_category_l1")
             .fetchSemanticsNode().boundsInRoot.top
-        assertTrue(categoryBottom < commentTop)
+        assertTrue(commentBottom < categoryTop)
         compose.onNodeWithTag("form_line_comment_l1").performScrollTo().performTextReplacement("Кефир")
         assertEquals(FormUiEvent.LineCommentChanged("l1", "Кефир"), events.last())
     }
@@ -300,6 +397,10 @@ class TransactionFormScreenTest : ComposeTestBase() {
         )
         compose.onNodeWithTag("form_line_category_l1").performScrollTo().performClick()
         compose.waitForIdle()
+        // По умолчанию выбрано «Без подкатегории»; после выбора категории список не прыгает.
+        compose.onNodeWithTag("form_line_category_option_l1_none").assertIsSelected()
+        // Без чека категорию позиции менять нельзя — только подкатегорию.
+        compose.onNodeWithTag("form_line_category_option_l1_other").assertDoesNotExist()
         compose.onNodeWithTag("form_line_category_option_l1_s1").performClick()
         assertEquals(FormUiEvent.LineMoved("l1", "c1", "s1"), events.last())
     }
@@ -309,6 +410,7 @@ class TransactionFormScreenTest : ComposeTestBase() {
         val events = mutableListOf<FormUiEvent>()
         content(
             form(
+                receipt = receiptQr(),
                 lines = listOf(
                     FormLineUi(key = "l1", subcategoryId = "", amount = "100"),
                     FormLineUi(key = "l2", subcategoryId = "", amount = "50"),
@@ -350,7 +452,7 @@ class TransactionFormScreenTest : ComposeTestBase() {
             ),
             events,
         )
-        compose.onNodeWithText(text(R.string.edit_amount)).assertExists()
+        compose.onNodeWithText(text(R.string.edit_amount)).assertDoesNotExist()
         compose.onNodeWithTag("form_account").assertExists()
         compose.onNodeWithTag("form_destination").assertExists()
         compose.onNodeWithTag("form_category").assertDoesNotExist()
@@ -358,11 +460,11 @@ class TransactionFormScreenTest : ComposeTestBase() {
         compose.onNodeWithTag("form_amount").performTextReplacement("600")
         assertEquals(FormUiEvent.AmountChanged("600"), events.last())
         compose.onNodeWithTag("form_scan").assertDoesNotExist()
-        compose.onNodeWithText(text(R.string.form_transfer_from)).assertExists()
-        compose.onNodeWithText(text(R.string.form_transfer_to)).assertExists()
-        compose.onNodeWithText(text(R.string.form_balance_note)).assertExists()
+        compose.onNodeWithText("Со счёта (из)").assertDoesNotExist()
+        compose.onNodeWithText("На счёт (в)").assertDoesNotExist()
+        compose.onNodeWithText("Перевод между своими счетами не меняет общий баланс.")
+            .assertDoesNotExist()
         compose.onNodeWithText(text(R.string.form_save_transfer)).assertExists()
-        compose.onNodeWithText(text(R.string.form_balance_note)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -405,14 +507,15 @@ class TransactionFormScreenTest : ComposeTestBase() {
     }
 
     @Test
-    fun transferWithoutDestinationShowsDestinationLabel() {
+    fun transferWithoutDestinationKeepsFieldWithoutLabel() {
         content(
             form(
                 kind = TransactionKind.Transfer,
                 lines = emptyList(),
             ).copy(destinationId = ""),
         )
-        compose.onNodeWithText(text(R.string.form_transfer_to)).assertIsDisplayed()
+        compose.onNodeWithTag("form_destination").assertExists()
+        compose.onNodeWithText("На счёт (в)").assertDoesNotExist()
     }
 
     @Test
@@ -484,8 +587,10 @@ class TransactionFormScreenTest : ComposeTestBase() {
     @Test
     fun expenseFormUsesPulseFieldsAndSharedAmountCard() {
         content(form())
-        compose.onNodeWithText(text(R.string.form_expense_account)).assertExists()
-        compose.onNodeWithText(text(R.string.form_expense_category)).assertExists()
+        compose.onNodeWithText("Со счёта").assertDoesNotExist()
+        compose.onNodeWithText("На категорию").assertDoesNotExist()
+        compose.onNodeWithTag("form_account").assertHeightIsEqualTo(52.dp)
+        compose.onNodeWithTag("form_category").assertHeightIsEqualTo(52.dp)
         val accountTop = compose.onNodeWithTag("form_account").fetchSemanticsNode().boundsInRoot.top
         val categoryTop = compose.onNodeWithTag("form_category").fetchSemanticsNode().boundsInRoot.top
         assertTrue(accountTop < categoryTop)
@@ -518,6 +623,23 @@ class TransactionFormScreenTest : ComposeTestBase() {
         compose.onNodeWithTag("form_amount").assertDoesNotExist()
         compose.onNodeWithTag("form_line_amount_l1").assertExists()
         compose.onNodeWithTag("form_line_amount_l2").assertExists()
+    }
+
+    @Test
+    fun expenseFieldsKeepHeightWhenPositionsAreAdded() {
+        content(
+            form(
+                lines = listOf(
+                    FormLineUi("l1", subcategoryId = "", amount = "100"),
+                    FormLineUi("l2", subcategoryId = "", amount = "50"),
+                ),
+            ),
+        )
+        compose.onNodeWithTag("form_account").assertHeightIsEqualTo(52.dp)
+        compose.onNodeWithTag("form_category").assertHeightIsEqualTo(52.dp)
+        compose.onNodeWithTag("form_line_category_l1").assertHeightIsEqualTo(52.dp)
+        compose.onNodeWithTag("form_line_amount_l1").assertHeightIsEqualTo(52.dp)
+        compose.onNodeWithTag("form_line_comment_l1").assertHeightIsEqualTo(52.dp)
     }
 
     @Test
@@ -594,5 +716,57 @@ class TransactionFormScreenTest : ComposeTestBase() {
         compose.onNodeWithText(text(R.string.action_delete)).performClick()
         assertEquals(FormUiEvent.Delete, events.last())
     }
+
+    private fun textStyleOf(tag: String): TextStyle {
+        val nodes = compose.onAllNodesWithTag(tag).fetchSemanticsNodes() +
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+        val node = nodes.firstOrNull { it.config.contains(SemanticsActions.GetTextLayoutResult) }
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node?.config?.get(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("$tag has no text layout", action != null)
+        action!!.invoke(results)
+        return results.first().layoutInput.style
+    }
+
+    private fun assertFieldTextStyle(tag: String, expected: TextStyle) {
+        val style = textStyleOf(tag)
+        assertEquals("$tag fontSize", expected.fontSize, style.fontSize)
+        assertEquals("$tag fontWeight", expected.fontWeight, style.fontWeight)
+    }
+
+    @Test
+    fun formFieldsUseSameTextStyleAsCommentField() {
+        // Доход без позиций: общее поле комментария видно вместе с остальными полями.
+        content(form(kind = TransactionKind.Income, description = ""))
+        val commentStyle = textStyleOf("form_description")
+        assertEquals(14.sp, commentStyle.fontSize)
+        assertEquals(FontWeight.Normal, commentStyle.fontWeight)
+        listOf(
+            "form_account",
+            "form_category",
+            "form_date_value",
+            "field_tags",
+        ).forEach { tag -> assertFieldTextStyle(tag, commentStyle) }
+    }
+
+    @Test
+    fun lineItemFieldsUseSameTextStyleAsCommentField() {
+        content(
+            form(
+                lines = listOf(
+                    FormLineUi(key = "l1", subcategoryId = "", amount = "100"),
+                    FormLineUi(key = "l2", subcategoryId = "", amount = "50"),
+                ),
+            ),
+        )
+        val expected = styleOfField()
+        listOf(
+            "form_line_category_l1",
+            "form_line_comment_l1",
+            "form_line_amount_l1",
+        ).forEach { tag -> assertFieldTextStyle(tag, expected) }
+    }
+
+    private fun styleOfField(): TextStyle = AppType.field
 
 }

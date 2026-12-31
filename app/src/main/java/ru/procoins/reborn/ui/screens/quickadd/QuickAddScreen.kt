@@ -1,6 +1,9 @@
 package ru.procoins.reborn.ui.screens.quickadd
 
 import android.content.res.Configuration
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,72 +17,94 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import ru.procoins.reborn.R
 import ru.procoins.reborn.domain.model.Money
-import ru.procoins.reborn.domain.model.MonthKey
 import ru.procoins.reborn.domain.model.TransactionKind
 import ru.procoins.reborn.domain.usecase.BuildQuickAddCellsUseCase
 import ru.procoins.reborn.domain.usecase.BuildQuickAddIncomesUseCase
 import ru.procoins.reborn.domain.usecase.QuickAddPrefill
 import ru.procoins.reborn.ui.appViewModel
+import ru.procoins.reborn.ui.components.AccountDefaultStarBadge
 import ru.procoins.reborn.ui.components.AccountIcon
 import ru.procoins.reborn.ui.components.AccountSheet
 import ru.procoins.reborn.ui.components.AppScreenScaffold
 import ru.procoins.reborn.ui.components.CollectUiEffects
-import ru.procoins.reborn.ui.components.EmptyState
+import ru.procoins.reborn.ui.components.accountIconVectorOrFallback
 import ru.procoins.reborn.ui.components.ErrorState
 import ru.procoins.reborn.ui.components.LoadingState
 import ru.procoins.reborn.ui.components.PagedRow
 import ru.procoins.reborn.ui.components.appContentPadding
 import ru.procoins.reborn.ui.components.categoryColor
-import ru.procoins.reborn.ui.components.categoryIcon
 import ru.procoins.reborn.ui.components.categoryIconTint
-import ru.procoins.reborn.ui.format.monthTitle
+import ru.procoins.reborn.ui.components.categoryIconVector
 import ru.procoins.reborn.ui.model.AccountRowUi
 import ru.procoins.reborn.ui.model.BudgetRowUi
 import ru.procoins.reborn.ui.model.IncomeSourceUi
+import ru.procoins.reborn.ui.model.QuickAddAddKind
 import ru.procoins.reborn.ui.model.QuickAddBoardUi
 import ru.procoins.reborn.ui.theme.AppType
 import ru.procoins.reborn.ui.theme.ProCoinsTheme
 import ru.procoins.reborn.ui.theme.appColors
 
+private const val SECTION_INCOMES = "incomes"
+private const val SECTION_ACCOUNTS = "accounts"
+private const val SECTION_EXPENSES = "expenses"
+
+/** Ключ результата в SavedStateHandle вкладки: экран правки счёта сохранил изменения. */
+internal const val ACCOUNT_SAVED_KEY = "account_saved"
+
 /**
  * Доска быстрого ввода — поток «Поступления → Счета → Расходы». Плитки единые: кольцо 44,
  * имя, значение; 4 равные колонки и один размер. Блоки листаются страницами: поступления и
- * счета — по одной строке (4 плитки), расходы — по две (8 плиток). Drag сохраняет прежние
+ * счета — по одной строке (4 плитки), расходы — по стольким ярусам, сколько помещается
+ * по высоте экрана; вертикального скролла на доске нет. Drag сохраняет прежние
  * пары: поступление → счёт = доход, счёт → статья = расход, счёт → счёт = перевод.
- * Тап: поступление → форма дохода; статья → форма расхода; счёт → выбор счёта и шторка
- * счёта, затем тап по статье открывает расход с этим счётом. «Отмена» снимает выбор.
+ * Тап: поступление → форма дохода; статья → форма расхода; счёт → только шторка счёта.
+ * Выбора счёта тапом нет: счёт для расхода/дохода задаётся перетаскиванием.
  */
 @Composable
 fun QuickAddScreen(
     onOpenForm: (QuickAddPrefill) -> Unit,
     onShowAccountOperations: (String) -> Unit,
+    onEditAccount: (String) -> Unit,
+    onAdd: (QuickAddAddKind) -> Unit,
+    savedStateHandle: SavedStateHandle,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: QuickAddViewModel = appViewModel {
@@ -90,37 +115,57 @@ fun QuickAddScreen(
             buildIncomes = BuildQuickAddIncomesUseCase(),
             buildPeriodRange = it.buildPeriodRange,
             buildAccountCard = it.buildAccountCard,
-            updateAccount = it.updateAccount,
+            observeDefaultAccount = it.observeDefaultAccount,
+            setDefaultAccount = it.setDefaultAccount,
+            accountIconImages = it.accountIconImages,
         )
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val accountCard by viewModel.accountCard.collectAsStateWithLifecycle()
+    val accountIcons by viewModel.accountIcons.collectAsStateWithLifecycle()
+    val accountSaved by savedStateHandle.getStateFlow(ACCOUNT_SAVED_KEY, false)
+        .collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val savedAccountMessage = stringResource(R.string.account_sheet_saved)
+    val scope = rememberCoroutineScope()
     val currentOpenForm by rememberUpdatedState(onOpenForm)
     val currentShowAll by rememberUpdatedState(onShowAccountOperations)
+    val currentEditAccount by rememberUpdatedState(onEditAccount)
     CollectUiEffects(viewModel.uiEffect, snackbarHostState) { effect ->
         if (effect is QuickAddUiEffect.OpenForm) currentOpenForm(effect.prefill)
+    }
+    LaunchedEffect(accountSaved) {
+        if (accountSaved) {
+            savedStateHandle[ACCOUNT_SAVED_KEY] = false
+            // Сообщение о результате навигации показываем из экрана: к моменту возврата
+            // CollectUiEffects может ещё не подписаться на эффекты ViewModel.
+            scope.launch { snackbarHostState.showSnackbar(savedAccountMessage) }
+        }
     }
 
     QuickAddContent(
         state = state,
         snackbarHostState = snackbarHostState,
         onEvent = viewModel::handleEvent,
+        onAdd = onAdd,
         modifier = modifier,
     )
 
+    val defaultAccountId = (state as? QuickAddUiState.Content)?.defaultAccountId.orEmpty()
     accountCard?.let { card ->
         AccountSheet(
             card = card,
+            icons = accountIcons,
+            isDefault = defaultAccountId == card.account.id,
+            onToggleDefault = {
+                viewModel.handleEvent(QuickAddUiEvent.ToggleDefaultAccount(card.account.id))
+            },
             onDismiss = { viewModel.handleEvent(QuickAddUiEvent.CloseAccount) },
-            onSave = { edit ->
-                viewModel.handleEvent(QuickAddUiEvent.SaveAccount(edit))
-            },
-            onShowAll = {
-                viewModel.handleEvent(QuickAddUiEvent.CloseAccount)
-                viewModel.handleEvent(QuickAddUiEvent.CancelSelection)
-                currentShowAll(card.account.id)
-            },
+            // Шторка сама скрывается и вызывает onDismiss перед действием: экран правки
+            // и вкладка «Операции» открываются уже без неё.
+            onEdit = { currentEditAccount(card.account.id) },
+            onShowAll = { currentShowAll(card.account.id) },
+            snackbarHostState = snackbarHostState,
         )
     }
 }
@@ -134,6 +179,7 @@ fun QuickAddContent(
     state: QuickAddUiState,
     snackbarHostState: SnackbarHostState,
     onEvent: (QuickAddUiEvent) -> Unit,
+    onAdd: (QuickAddAddKind) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AppScreenScaffold(
@@ -150,28 +196,35 @@ fun QuickAddContent(
             )
             is QuickAddUiState.Content -> QuickAddBoard(
                 board = state.board,
+                defaultAccountId = state.defaultAccountId,
                 inner = inner,
                 onEvent = onEvent,
+                onAdd = onAdd,
             )
         }
     }
 }
 
 /**
- * Доска: плитки регистрируют границы целей в [QuickAddDragState], жест ведёт
+ * Доска: плитки регистрируют границы целей в [QuickAddDragState], жест доски ведёт
  * полупрозрачную копию кольца за пальцем и на отпускании завершает валидную пару.
  * Один экземпляр состояния на доску — цели находятся между секциями. Страницы блоков
- * листаются горизонтально, точки — из [PagedRow]; вертикальный скролл — только запас
- * для низких экранов.
+ * листаются свайпом, а во время перетаскивания — горизонтальным движением плитки, точки —
+ * из [PagedRow]. Секция расходов забирает остаток
+ * высоты после поступлений и счетов: число её ярусов считается по этому остатку,
+ * поэтому вертикальный скролл доске не нужен.
  */
 @Composable
 private fun QuickAddBoard(
     board: QuickAddBoardUi,
+    defaultAccountId: String,
     inner: PaddingValues,
     onEvent: (QuickAddUiEvent) -> Unit,
+    onAdd: (QuickAddAddKind) -> Unit,
 ) {
     val drag = remember { QuickAddDragState() }
     val currentEvent by rememberUpdatedState(onEvent)
+    val currentAdd by rememberUpdatedState(onAdd)
     val validTargets = remember(drag.sourceId, board) { validTargetsFor(drag.sourceId, board) }
     LaunchedEffect(validTargets) { drag.validTargets = validTargets }
     val hasSource = drag.active
@@ -181,55 +234,95 @@ private fun QuickAddBoard(
         bottom = dimensionResource(R.dimen.screen_padding_bottom_fab),
         horizontal = 0.dp,
     )
-    val month = monthTitle(MonthKey.current())
     val onQuickAdd: (String, String) -> Unit = { source, target ->
         currentEvent(QuickAddUiEvent.QuickAdd(source, target))
     }
+    val quickAddState = rememberUpdatedState(onQuickAdd)
+    val boardState = rememberUpdatedState(board)
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(drag.active) {
+        if (!drag.active) return@LaunchedEffect
+        snapshotFlow { drag.targets.toMap() }
+            .collect { drag.refreshHover() }
+    }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val pageWidth = maxWidth - horizontal * 2
-        if (board.isEmpty) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(contentPadding),
-            ) {
-                QuickAddHeader(month = month)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = horizontal),
-                ) {
-                    EmptyState(
-                        text = stringResource(R.string.quickadd_empty),
-                        hint = stringResource(R.string.quickadd_empty_hint),
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin.value = it.positionInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val source = drag.sources.entries
+                        .firstOrNull { it.value.bounds.contains(origin.value + down.position) }
+                        ?: return@awaitEachGesture
+                    val sourceId = source.key
+                    val sourceInfo = source.value
+                    val longPress = awaitLongPressOrCancellation(down.id)
+                        ?: return@awaitEachGesture
+                    drag.begin(
+                        sourceId = sourceId,
+                        pointer = origin.value + longPress.position,
+                        color = sourceInfo.color,
+                        icon = sourceInfo.icon,
                     )
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    var released = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                released = true
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                change.consume()
+                                drag.move(origin.value + change.position, scope)
+                            }
+                        }
+                    } finally {
+                        if (!released) drag.reset()
+                    }
+                    if (released) {
+                        drag.refreshHover()
+                        val droppedFrom = drag.sourceId
+                        val target = drag.hovered
+                        drag.reset()
+                        if (droppedFrom != null && target != null &&
+                            target in validTargetsFor(droppedFrom, boardState.value)
+                        ) {
+                            quickAddState.value(droppedFrom, target)
+                        }
+                    }
                 }
-            }
-        } else {
-            val incomePages = remember(board.incomes) {
-                quickAddPages(board.incomes, rows = 1)
-            }
-            val accountPages = remember(board.accounts) {
-                quickAddPages(board.accounts, rows = 1)
-            }
-            val expensePages = remember(board.cells) {
-                quickAddPages(board.cells, rows = EXPENSE_ROWS)
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_lg)),
-            ) {
-                QuickAddHeader(month = month)
+            },
+    ) {
+        val pageWidth = maxWidth - horizontal * 2
+        val expenseTileHeight = quickAddTileHeight(compact = false)
+        val gridRowGap = dimensionResource(R.dimen.quickadd_grid_gap_vertical)
+        val pageDotsHeight = dimensionResource(R.dimen.space_sm) +
+            dimensionResource(R.dimen.page_dot_size)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_lg)),
+        ) {
                 QuickAddPagedSection(
+                    sectionKey = SECTION_INCOMES,
                     title = stringResource(R.string.quickadd_block_incomes),
-                    pages = incomePages,
+                    items = board.incomes,
+                    drag = drag,
                     pageWidth = pageWidth,
                     horizontal = horizontal,
                     rows = 1,
-                    emptyText = stringResource(R.string.quickadd_empty_incomes),
+                    compact = true,
+                    addKind = QuickAddAddKind.Income,
+                    onAdd = { currentAdd(QuickAddAddKind.Income) },
                 ) { source ->
                     QuickAddTile(
                         id = source.id,
@@ -245,12 +338,13 @@ private fun QuickAddBoard(
                         ringProgress = null,
                         ringColor = Color.Transparent,
                         metaText = null,
+                        compact = true,
                         iconContent = {
                             Icon(
-                                imageVector = categoryIcon(
-                                    source.name,
+                                imageVector = categoryIconVector(
+                                    source.iconUi,
                                     source.icon,
-                                    "",
+                                    source.name,
                                     TransactionKind.Income,
                                 ),
                                 contentDescription = null,
@@ -261,102 +355,100 @@ private fun QuickAddBoard(
                             )
                         },
                         dragColor = categoryColor(source.color),
-                        dragIcon = categoryIcon(
-                            source.name,
+                        dragIcon = categoryIconVector(
+                            source.iconUi,
                             source.icon,
-                            "",
+                            source.name,
                             TransactionKind.Income,
                         ),
-                        isSelected = false,
                         highlighted = hasSource && source.id in validTargets,
                         hovered = drag.active && drag.hovered == source.id,
                         canDrag = true,
                         isTarget = false,
                         drag = drag,
                         onTap = { currentEvent(QuickAddUiEvent.TapIncome(source.id)) },
-                        onQuickAdd = onQuickAdd,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 QuickAddPagedSection(
+                    sectionKey = SECTION_ACCOUNTS,
                     title = stringResource(R.string.quickadd_block_accounts),
-                    pages = accountPages,
+                    items = board.accounts,
+                    drag = drag,
                     pageWidth = pageWidth,
                     horizontal = horizontal,
                     rows = 1,
-                    emptyText = stringResource(R.string.quickadd_empty_accounts),
+                    compact = true,
+                    addKind = QuickAddAddKind.Account,
+                    onAdd = { currentAdd(QuickAddAddKind.Account) },
                 ) { account ->
-                    val selected = board.selectedAccountId == account.id
-                    val iconTint = categoryIconTint(categoryColor(account.color))
-                    QuickAddTile(
-                        id = account.id,
-                        tag = "quickadd_account_" + account.id,
-                        name = account.name,
-                        valueText = Money.format(account.balance, account.currency),
-                        valueColor = MaterialTheme.colorScheme.onSurface,
-                        description = stringResource(
-                            R.string.quickadd_coin_account_cd,
-                            account.name,
-                            Money.format(account.balance, account.currency),
-                        ),
-                        ringProgress = null,
-                        ringColor = Color.Transparent,
-                        metaText = null,
-                        iconContent = {
-                            if (account.icon.isNotBlank()) {
+                    val iconTint = categoryIconTint(MaterialTheme.colorScheme.primary)
+                    Box(modifier = Modifier.weight(1f)) {
+                        QuickAddTile(
+                            id = account.id,
+                            tag = "quickadd_account_" + account.id,
+                            name = account.name,
+                            valueText = Money.format(account.balance, account.currency),
+                            valueColor = MaterialTheme.colorScheme.onSurface,
+                            description = stringResource(
+                                R.string.quickadd_coin_account_cd,
+                                account.name,
+                                Money.format(account.balance, account.currency),
+                            ),
+                            ringProgress = null,
+                            ringColor = Color.Transparent,
+                            metaText = null,
+                            compact = true,
+                            iconContent = {
                                 AccountIcon(
-                                    token = account.icon,
+                                    icon = account.icon,
                                     name = account.name,
                                     contentDescription = null,
                                     tint = iconTint,
                                 )
-                            } else {
-                                Icon(
-                                    imageVector = categoryIcon(
-                                        account.name,
-                                        "",
-                                        "",
-                                        TransactionKind.Debt,
-                                    ),
-                                    contentDescription = null,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(
-                                        dimensionResource(R.dimen.quickadd_ring_icon_size),
-                                    ),
-                                )
-                            }
-                        },
-                        dragColor = categoryColor(account.color),
-                        dragIcon = categoryIcon(
-                            account.name,
-                            account.icon,
-                            "",
-                            TransactionKind.Debt,
-                        ),
-                        isSelected = selected,
-                        highlighted = hasSource && account.id in validTargets,
-                        hovered = drag.active && drag.hovered == account.id,
-                        canDrag = true,
-                        isTarget = true,
-                        drag = drag,
-                        onTap = { currentEvent(QuickAddUiEvent.OpenAccount(account.id)) },
-                        onQuickAdd = onQuickAdd,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                board.selectedAccount?.let { selectedAccount ->
-                    QuickAddHint(
-                        selectedAccount = selectedAccount,
-                        onCancel = { currentEvent(QuickAddUiEvent.CancelSelection) },
-                    )
+                            },
+                            dragColor = MaterialTheme.colorScheme.primary,
+                            dragIcon = accountIconVectorOrFallback(account.icon, account.name),
+                            highlighted = hasSource && account.id in validTargets,
+                            hovered = drag.active && drag.hovered == account.id,
+                            canDrag = true,
+                            isTarget = true,
+                            drag = drag,
+                            onTap = { currentEvent(QuickAddUiEvent.OpenAccount(account.id)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (defaultAccountId == account.id) {
+                            AccountDefaultStarBadge(
+                                accountName = account.name,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(dimensionResource(R.dimen.space_sm))
+                                    .testTag("quickadd_account_default_" + account.id),
+                            )
+                        }
+                    }
                 }
                 QuickAddPagedSection(
+                    sectionKey = SECTION_EXPENSES,
                     title = stringResource(R.string.quickadd_block_expenses),
-                    pages = expensePages,
+                    items = board.cells,
+                    drag = drag,
                     pageWidth = pageWidth,
                     horizontal = horizontal,
-                    rows = EXPENSE_ROWS,
-                    emptyText = stringResource(R.string.quickadd_empty_expenses),
+                    rows = 1,
+                    compact = false,
+                    addKind = QuickAddAddKind.Expense,
+                    onAdd = { currentAdd(QuickAddAddKind.Expense) },
+                    modifier = Modifier.weight(1f),
+                    rowsForHeight = { availableHeight ->
+                        quickAddExpenseRows(
+                            itemCount = board.cells.size + 1,
+                            availableHeight = availableHeight,
+                            tileHeight = expenseTileHeight,
+                            rowGap = gridRowGap,
+                            dotsHeight = pageDotsHeight,
+                        )
+                    },
                 ) { cell ->
                     val valueText = if (cell.overspent) {
                         "+" + Money.format(cell.overspendAmount)
@@ -412,6 +504,7 @@ private fun QuickAddBoard(
                             )
                         },
                         metaText = metaText,
+                        compact = false,
                         ringProgress = if (cell.hasLimit) cell.progress else null,
                         ringColor = if (cell.overspent) {
                             MaterialTheme.colorScheme.error
@@ -420,10 +513,10 @@ private fun QuickAddBoard(
                         },
                         iconContent = {
                             Icon(
-                                imageVector = categoryIcon(
-                                    cell.name,
+                                imageVector = categoryIconVector(
+                                    cell.iconUi,
                                     cell.icon,
-                                    "",
+                                    cell.name,
                                     TransactionKind.Expense,
                                 ),
                                 contentDescription = null,
@@ -434,25 +527,22 @@ private fun QuickAddBoard(
                             )
                         },
                         dragColor = categoryColor(cell.color),
-                        dragIcon = categoryIcon(
-                            cell.name,
+                        dragIcon = categoryIconVector(
+                            cell.iconUi,
                             cell.icon,
-                            "",
+                            cell.name,
                             TransactionKind.Expense,
                         ),
-                        isSelected = false,
                         highlighted = hasSource && cell.categoryId in validTargets,
                         hovered = drag.active && drag.hovered == cell.categoryId,
                         canDrag = false,
                         isTarget = true,
                         drag = drag,
                         onTap = { currentEvent(QuickAddUiEvent.TapExpense(cell.categoryId)) },
-                        onQuickAdd = onQuickAdd,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-        }
 
         if (drag.active) {
             QuickGhost(drag = drag, modifier = Modifier.zIndex(2f))
@@ -461,87 +551,137 @@ private fun QuickAddBoard(
 }
 
 /**
- * Секция-лента: заголовок и [PagedRow] по [rows] ярусов на страницу. Неполная страница
- * добирает пустые колонки/ярусы, чтобы высота блока не прыгала при листании.
+ * Секция-лента: заголовок и [PagedRow] по [rows] ярусов на страницу или по числу ярусов,
+ * которое [rowsForHeight] считает из доступной высоты. Неполная страница добирает пустые
+ * колонки/ярусы, чтобы высота блока не прыгала при листании. [modifier] с весом получает
+ * секция расходов: её ярусы считаются по остатку высоты доски, поэтому вертикальный скролл
+ * не нужен.
  */
 @Composable
 private fun <T> QuickAddPagedSection(
+    sectionKey: String,
     title: String,
-    pages: List<List<T>>,
+    items: List<T>,
+    drag: QuickAddDragState,
     pageWidth: Dp,
     horizontal: Dp,
     rows: Int,
-    emptyText: String,
+    compact: Boolean,
+    addKind: QuickAddAddKind,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+    rowsForHeight: ((Dp) -> Int)? = null,
     tile: @Composable RowScope.(T) -> Unit,
 ) {
+    val cells = remember(items) { items.toQuickAddCells() }
+    val renderTile: @Composable RowScope.(QuickAddCell<T>) -> Unit = { cell ->
+        when (cell) {
+            is QuickAddCell.Item -> tile(cell.value)
+            QuickAddCell.Add -> QuickAddAddTile(
+                kind = addKind,
+                compact = compact,
+                onClick = onAdd,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_sm)),
     ) {
         SectionHeaderRow(title = title)
-        if (pages.isEmpty()) {
-            SectionEmpty(text = emptyText)
+        if (rowsForHeight != null) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                val pageRows = rowsForHeight(maxHeight)
+                QuickAddPager(
+                    sectionKey = sectionKey,
+                    drag = drag,
+                    pages = remember(cells, pageRows) { quickAddPages(cells, pageRows) },
+                    rows = pageRows,
+                    pageWidth = pageWidth,
+                    horizontal = horizontal,
+                    label = title,
+                    compact = compact,
+                    tile = renderTile,
+                )
+            }
         } else {
-            PagedRow(
-                pageCount = pages.size,
+            QuickAddPager(
+                sectionKey = sectionKey,
+                drag = drag,
+                pages = remember(cells, rows) { quickAddPages(cells, rows) },
+                rows = rows,
                 pageWidth = pageWidth,
+                horizontal = horizontal,
                 label = title,
-                horizontalPadding = horizontal,
-            ) { index ->
-                val pageRows = quickAddRows(pages[index])
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(
-                        dimensionResource(R.dimen.quickadd_grid_gap_vertical),
-                    ),
-                ) {
-                    repeat(rows) { rowIndex ->
-                        QuickAddTileRow {
-                            repeat(COLUMNS) { column ->
-                                val item = pageRows.getOrNull(rowIndex)?.getOrNull(column)
-                                if (item == null) {
-                                    Spacer(
-                                        Modifier
-                                            .weight(1f)
-                                            .height(
-                                                dimensionResource(R.dimen.quickadd_tile_height),
-                                            ),
-                                    )
-                                } else {
-                                    tile(item)
-                                }
-                            }
+                compact = compact,
+                tile = renderTile,
+            )
+        }
+    }
+}
+
+/** Страницы одной секции: [rows] ярусов по [COLUMNS] плиток, пустые слоты держат размер. */
+@Composable
+private fun <T> QuickAddPager(
+    sectionKey: String,
+    drag: QuickAddDragState,
+    pages: List<List<T>>,
+    rows: Int,
+    pageWidth: Dp,
+    horizontal: Dp,
+    label: String,
+    compact: Boolean,
+    tile: @Composable RowScope.(T) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val pager = remember(listState, pages.size) { QuickAddPagerRef(listState, pages.size) }
+    DisposableEffect(sectionKey, pager) {
+        drag.pagers[sectionKey] = pager
+        onDispose {
+            if (drag.pagers[sectionKey] === pager) drag.pagers.remove(sectionKey)
+        }
+    }
+    DisposableEffect(sectionKey) {
+        onDispose { drag.sections.remove(sectionKey) }
+    }
+    PagedRow(
+        pageCount = pages.size,
+        pageWidth = pageWidth,
+        label = label,
+        horizontalPadding = horizontal,
+        listState = listState,
+        modifier = Modifier.onGloballyPositioned {
+            drag.sections[sectionKey] = it.boundsInRoot()
+        },
+    ) { index ->
+        val pageRows = quickAddRows(pages[index])
+        Column(
+            verticalArrangement = Arrangement.spacedBy(
+                dimensionResource(R.dimen.quickadd_grid_gap_vertical),
+            ),
+        ) {
+            repeat(rows) { rowIndex ->
+                QuickAddTileRow {
+                    repeat(COLUMNS) { column ->
+                        val item = pageRows.getOrNull(rowIndex)?.getOrNull(column)
+                        if (item == null) {
+                            Spacer(
+                                Modifier
+                                    .weight(1f)
+                                    .height(quickAddTileHeight(compact)),
+                            )
+                        } else {
+                            tile(item)
                         }
                     }
                 }
             }
         }
-    }
-}
-
-/** Заголовок экрана: H1 «Быстрый ввод» и месяц справа. */
-@Composable
-private fun QuickAddHeader(month: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(R.dimen.space_lg))
-            .padding(top = dimensionResource(R.dimen.space_sm)),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.quickadd_title),
-            style = AppType.amountPrimary,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = month,
-            style = AppType.body,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
     }
 }
 
@@ -562,66 +702,6 @@ private fun SectionHeaderRow(title: String) {
     }
 }
 
-/** Пустая секция: заголовок остаётся, данных пока нет. */
-@Composable
-private fun SectionEmpty(text: String) {
-    Text(
-        text = text,
-        style = AppType.supporting,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(R.dimen.space_lg),
-                vertical = dimensionResource(R.dimen.space_xs),
-            ),
-    )
-}
-
-/** Подсказка выбранного счёта с «Отменой»; без выбора строка не показывается. */
-@Composable
-private fun QuickAddHint(selectedAccount: AccountRowUi, onCancel: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(R.dimen.space_lg),
-                vertical = dimensionResource(R.dimen.space_xs),
-            ),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.AutoAwesome,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(top = dimensionResource(R.dimen.space_xs))
-                .size(dimensionResource(R.dimen.icon_size_small)),
-        )
-        Text(
-            text = stringResource(R.string.quickadd_selected_account, selectedAccount.name),
-            style = AppType.supporting,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = dimensionResource(R.dimen.space_xs)),
-        )
-        TextButton(
-            onClick = onCancel,
-            contentPadding = PaddingValues(horizontal = dimensionResource(R.dimen.space_sm)),
-        ) {
-            Text(
-                text = stringResource(R.string.action_cancel),
-                style = AppType.cta,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-/** Два яруса плиток расходов в странице. */
-private const val EXPENSE_ROWS = 2
-
 @Preview(name = "QuickAdd · Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
 @Preview(name = "QuickAdd · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
@@ -629,12 +709,13 @@ private fun QuickAddContentPreview() {
     ProCoinsTheme {
         QuickAddContent(
             state = QuickAddUiState.Content(
-                QuickAddBoardUi(
+                defaultAccountId = "a1",
+                board = QuickAddBoardUi(
                     accounts = listOf(
-                        previewAccount("a1", "Зарплатная карта", "#F97316", 84_500.0),
-                        previewAccount("a2", "Наличные", "#F97316", 12_300.0),
-                        previewAccount("a3", "Кошелёк", "#F97316", 2_600.0),
-                        previewAccount("a4", "Подушка", "#F97316", 50_000.0),
+                        previewAccount("a1", "Зарплатная карта", 84_500.0),
+                        previewAccount("a2", "Наличные", 12_300.0),
+                        previewAccount("a3", "Кошелёк", 2_600.0),
+                        previewAccount("a4", "Подушка", 50_000.0),
                     ),
                     incomes = listOf(
                         previewIncome("i1", "Зарплата", "#2B9A66", 120_000.0),
@@ -654,12 +735,13 @@ private fun QuickAddContentPreview() {
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onEvent = {},
+            onAdd = {},
         )
     }
 }
 
-private fun previewAccount(id: String, name: String, color: String, balance: Double) =
-    AccountRowUi(id = id, name = name, color = color, icon = "", balance = balance, currency = "RUB")
+private fun previewAccount(id: String, name: String, balance: Double) =
+    AccountRowUi(id = id, name = name, icon = null, balance = balance, currency = "RUB")
 
 private fun previewIncome(id: String, name: String, color: String, amount: Double) =
     IncomeSourceUi(id = id, name = name, color = color, amount = amount, icon = "")

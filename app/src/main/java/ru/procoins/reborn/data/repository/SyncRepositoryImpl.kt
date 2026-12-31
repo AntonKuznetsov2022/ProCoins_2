@@ -5,14 +5,13 @@ import org.json.JSONObject
 import ru.procoins.reborn.data.local.db.AppDatabase
 import ru.procoins.reborn.data.mapper.RemoteMappers
 import ru.procoins.reborn.data.remote.ApiErrorException
+import ru.procoins.reborn.data.remote.LegacySession
 import ru.procoins.reborn.data.remote.ProCoinsRemote
 import ru.procoins.reborn.data.remote.Protocol
 import ru.procoins.reborn.data.remote.apiCall
 import ru.procoins.reborn.data.remote.optObjects
 import ru.procoins.reborn.domain.model.AppError
 import ru.procoins.reborn.domain.model.ApiResult
-import ru.procoins.reborn.domain.model.Dates
-import ru.procoins.reborn.domain.model.Session
 import ru.procoins.reborn.domain.model.SyncReport
 import ru.procoins.reborn.domain.repository.SessionRepository
 import ru.procoins.reborn.domain.repository.SyncRepository
@@ -27,30 +26,28 @@ class SyncRepositoryImpl(
     private val database: AppDatabase,
     private val api: ProCoinsRemote,
     private val store: SessionRepository,
+    /**
+     * Легаси-учётные данные procoins.ru. В приложении их больше нет: после перехода входа
+     * на PocketBase синхронизация не запускается. Параметр нужен тестам легаси-протокола.
+     */
+    private val legacy: LegacySession? = null,
 ) : SyncRepository {
 
-    override suspend fun login(email: String, password: String): ApiResult<Unit> = apiCall {
-        val previousUid = store.currentSession()?.uid
-        val (newSession, payload) = api.login(email, password)
-
-        if (previousUid != null && previousUid != newSession.uid) {
-            clearLocalData(previousUid)
-        }
-        store.saveSession(newSession)
-        applyPayload(payload, newSession)
-        store.markSynced()
-        refreshRatesQuietly()
-    }
-
     override suspend fun sync(): ApiResult<SyncReport> = apiCall {
-        val current = store.currentSession() ?: throw ApiErrorException(AppError.SessionExpired)
+        val credentials = legacy ?: throw ApiErrorException(AppError.SessionExpired)
+        store.currentSession() ?: throw ApiErrorException(AppError.SessionExpired)
         val warnings = Warnings()
+        // Первая синхронизация после починки переотправляет метки и их связи: часть строк
+        // могла быть отмечена отправленной без подтверждения сервера и осталась без меток.
+        if (store.takeTagLinkRepair()) {
+            database.tags().markAllDirty()
+            database.tagLinks().markAllDirty()
+        }
 
-        val pushed = pushAll(current, warnings)
-        val pulled = pull(current, warnings)
+        val pushed = pushAll(credentials, warnings)
+        val pulled = pull(credentials, warnings)
 
         store.markSynced()
-        refreshRatesQuietly()
         SyncReport(
             pushed = pushed,
             pulled = pulled,
@@ -59,22 +56,9 @@ class SyncRepositoryImpl(
         )
     }
 
-    override suspend fun logout() {
-        val uid = store.currentSession()?.uid
-        store.clearSession()
-        if (uid != null) clearLocalData(uid)
-    }
-
-    private suspend fun rates(): Map<String, Double> {
-        store.cachedRates()?.let { return it }
-        val fresh = api.rates()
-        store.saveRates(fresh)
-        return fresh
-    }
-
     // ------------------------------------------------------------------ push
 
-    private suspend fun pushAll(session: Session, warnings: Warnings): Int {
+    private suspend fun pushAll(session: LegacySession, warnings: Warnings): Int {
         var pushed = 0
         val tables = listOf(
             PushTable(
@@ -134,13 +118,25 @@ class SyncRepositoryImpl(
                     session = session,
                     items = table.rows.map { it.second },
                 )
-                val fallback = "${Dates.today()} ${Dates.nowTime()}"
+                // Подтверждаем только строки, которые сервер вернул с DATA_UP. Пропущенную
+                // строку нельзя считать сохранённой: иначе она навсегда исчезает с сервера,
+                // хотя локально остаётся (так терялись связи меток).
+                var confirmed = 0
                 for ((id, _) in table.rows) {
-                    table.apply(id, updates[id] ?: fallback)
+                    val dataUp = updates[id] ?: continue
+                    table.apply(id, dataUp)
+                    confirmed++
                 }
-                pushed += table.rows.size
+                pushed += confirmed
+                if (confirmed < table.rows.size) warnings.increment()
             } catch (e: ApiErrorException) {
                 handleSessionError(e)
+                warnings.increment()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Сбой одной таблицы не должен останавливать остальные: иначе связи меток
+                // не уйдут, когда сервер неожиданно ответил не по формату.
                 warnings.increment()
             }
         }
@@ -166,7 +162,7 @@ class SyncRepositoryImpl(
 
     // ------------------------------------------------------------------ pull
 
-    private suspend fun pull(session: Session, warnings: Warnings): Int {
+    private suspend fun pull(session: LegacySession, warnings: Warnings): Int {
         val uid = session.uid
         val since = mapOf(
             "category_data_up" to sinceDate(database.categories().maxDataUp(uid)),
@@ -202,7 +198,7 @@ class SyncRepositoryImpl(
         value?.take(10)?.takeIf { it.length == 10 } ?: Protocol.FULL_DATE_SHORT
 
     /** Раскладывает ответ сервера по локальным таблицам. Возвращает число записей. */
-    private suspend fun applyPayload(payload: JSONObject, session: Session): Int = listOf(
+    private suspend fun applyPayload(payload: JSONObject, session: LegacySession): Int = listOf(
         applyTable(payload, "transaction", session.uid, RemoteMappers::transaction) {
             database.transactions().upsert(it)
         },
@@ -240,24 +236,6 @@ class SyncRepositoryImpl(
         return items.size
     }
 
-    private suspend fun clearLocalData(uid: String) {
-        database.transactions().clearForUser(uid)
-        database.categories().clearForUser(uid)
-        database.subcategories().clearForUser(uid)
-        database.budgets().clearForUser(uid)
-        database.tags().clearForUser(uid)
-        database.tagLinks().clearForUser(uid)
-    }
-
-    private suspend fun refreshRatesQuietly() {
-        try {
-            rates()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // курсы не критичны: расчёт упадёт на сохранённый VALUE_CURRENCY
-        }
-    }
 }
 
 /** Сервер иногда не отдаёт UID — такие строки принадлежат сессии, которая их забрала. */

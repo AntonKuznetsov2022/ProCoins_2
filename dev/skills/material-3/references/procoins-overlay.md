@@ -1,4 +1,4 @@
-# Project overlay — ProCoins 2
+# Project overlay — GoPinkMoney
 
 Project-specific binding for the `material-3` skill. The generic MD3 guidance stays useful for
 *what* a Material surface should be; this file records *what this app already decided*.
@@ -16,7 +16,7 @@ UI shape is MVI (`UiState` / `UiEvent` / `UiEffect`). Palette is «Пульс»,
 
 ## What this project deliberately does NOT take from the skill
 
-| Skill guidance | What ProCoins 2 does instead | Why |
+| Skill guidance | What GoPinkMoney does instead | Why |
 |---|---|---|
 | Dynamic color — `dynamicLightColorScheme` / `dynamicDarkColorScheme` on API 31+ | Static «Пульс» in `Theme.kt`: primary and neutrals Fidelity from `#FF692D`; secondary from `#FFD7C4` (chroma 16); tertiary from `#00A2C7` (chroma 24); error from `#CE2C31` (chroma 84). Teal seeds `#005C55` / `#005F29` / `#FCFCFF` are retired | AGENTS.md §6. Hex is never hand-tuned. Dynamic color would wipe the income/expense roles |
 | `MaterialTheme.typography` in screens | `AppType` slots only | AGENTS.md §6; `MaterialTheme.typography` has **0** usages in `ui/` |
@@ -88,12 +88,12 @@ relevant styles — do not re-apply `fontFeatureSettings` per screen.
 
 | MD3 corner | Project value |
 |---|---|
-| `full` (pill) | chips only — `chip_corner` 16, stock `FilterChip` at its spec height 32 |
+| `full` (pill) | buttons — `AppButton` / `AppOutlinedButton` / `AppTextButton` (Expressive CornerFull); chips — `chip_corner` 16, stock `FilterChip` at its spec height 32 |
 | `medium` 12 | cards — `card_corner` |
-| `small` 8 | row, field, button — `radius_md` (`row_corner`, `field_corner`, `button_corner`) |
+| `small` 8 | row, field — `radius_md` (`row_corner`, `field_corner`) |
 | `extra-large` 28 | dialogs and sheets — M3 default `shapes.extraLarge`, no `dimens` entry |
 
-Buttons are **not** stadium-shaped: `AppButton` is 40 high with corner 8. Elevation is 0 across
+Buttons use M3 Expressive pill shape (`CornerFull`) at `button_height` 52. Elevation is 0 across
 the app; depth is expressed by surface colour, never by shadow or tonal overlay.
 
 ## Components: MD3 need → project component
@@ -107,7 +107,7 @@ Reach for these before any raw M3 widget; a third copy of the same layout is for
 | Card (filled / outlined / elevated) | `AppCard` | `ui/components/AppComponents.kt` |
 | Filled / outlined / text button | `AppButton` / `AppOutlinedButton` / `AppTextButton` | `ui/components/AppButtons.kt` |
 | Text field (filled / outlined) | `AppTextField` + `AppFieldBox` + `FieldLabel` | `ui/components/AppFields.kt` |
-| Exposed dropdown | `AppSelectField` | `ui/components/AppFields.kt` |
+| Selection from a field (no dropdowns) | `AppPickerField` (40 dp) / `FormSelectField` (52 dp) opening `FormPickerSheet` | `ui/components/AppFields.kt`, `ui/components/FormPickerSheet.kt` |
 | Search field (expressive pill) | `AppSearchField` | `ui/components/AppSearchField.kt` |
 | Switch row | `AppSwitchRow` | `ui/components/AppComponents.kt` |
 | Dialog | `AppConfirmDialog` | `ui/components/AppConfirmDialog.kt` |
@@ -130,7 +130,7 @@ wrapper exists — keep them token-overridden from `dimens.xml`:
 - `DatePicker` inside `CompactDatePickerDialog` — `usePlatformDefaultWidth = false`, surface
   `surfaceContainerHigh`, width `date_picker_width` 360; the stock ~320 dialog clips the Sunday
   column.
-- `SingleChoiceSegmentedButtonRow` / `SegmentedButton` — kind switch in the transaction form.
+- `ToggleButton` + `ButtonGroupDefaults.connected*ButtonShapes` — kind switch in the transaction form (M3 Expressive connected button group).
 - `Snackbar`, `TopAppBar`, `NavigationBar`, `Card`, `Button` primitives — always behind the `App*`
   wrappers in a screen.
 
@@ -145,7 +145,7 @@ wrapper exists — keep them token-overridden from `dimens.xml`:
 | `card_corner` / `card_padding_horizontal` / `_vertical` | 12 / 14 / 12 |
 | `row_corner` / `row_padding_horizontal` / `_vertical` | 8 / 12 / 9 |
 | `field_height` / `field_corner` / `field_border_width` / `field_padding_horizontal` / `field_label_gap` | 40 / 8 / 1 / 12 / 4 |
-| `button_height` / `button_corner` | 40 / 8 |
+| `button_height` | 52 (пилюля, CornerFull) |
 | `chip_corner` / `date_picker_width` / `fab_menu_item_height` | 16 / 360 / 56 |
 
 The field label sits **above** the border with a 4 gap — this is not the M3 floating label, and the
@@ -182,7 +182,6 @@ An MD3 audit will keep flagging these; they are decisions, and re-flagging them 
 | Where | What deviates | Why it stays |
 |---|---|---|
 | `ui/components/QrScanDialog.kt` | `Color.Black` scrim and `Color.White` controls on the camera preview | The preview is not a themed surface: M3 has no `onScrim` role, and the overlay is always dark regardless of theme (it wraps the content in `ProCoinsTheme(darkTheme = true)`). Tokenising it would invent roles the theme does not own |
-| `TransactionFormScreen.kt` `KindSwitcher` | `SegmentedButton(icon = {})` — no checkmark on the selected segment | The check stole width from the label and shifted it off-centre; selection is carried by the fill and by the component's own `selected` semantics |
 | `AddTransactionFabMenu.kt`, `QrScanDialog.kt`, `AppNav.kt` | Hard-coded durations (200 ms menu, 2200 ms scan line, tab fade) instead of `MotionScheme` specs | The theme itself is expressive (`MotionScheme.expressive()`); these three are bespoke choreography — the FAB menu is a hand-built overlay, the scan line is a camera artefact |
 | `ui/screens/*` | Single-column layout, no window size classes, no navigation rail | Phone-only product scope (AGENTS.md §1). Adding adaptivity is a separate feature, not a token fix |
 | `QrScanDialog.kt` `ScannerTopBar` | Raw `TopAppBar` outside `AppScreenScaffold`, accent `primaryFixed` | The scanner is a dark camera overlay, not a themed screen surface; the shell scaffold's insets and colours do not apply there |

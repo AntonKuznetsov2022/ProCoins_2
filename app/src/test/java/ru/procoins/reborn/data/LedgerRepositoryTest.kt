@@ -234,11 +234,51 @@ class LedgerRepositoryTest {
     }
 
     @Test
-    fun `позиции счетов меняются транзакцией и становятся грязными`() = runBlocking {
-        db.categories().upsert(
+    fun `снимок отдаёт счета из tb_account и активные иконки tb_icon`() = runBlocking {
+        db.categories().upsert(listOf(categoryEntity(id = "e1", name = "Еда")))
+        db.accounts().upsert(
             listOf(
-                categoryEntity(id = "c1", position = 0, dataUp = "2026-10-01 00:00:00"),
-                categoryEntity(id = "c2", position = 1, dataUp = "2026-10-01 00:00:00"),
+                accountEntity(
+                    id = "a1",
+                    name = "Карта",
+                    kind = "card",
+                    openingBalanceMinor = 12_345L,
+                    includeInBalance = false,
+                    showInReport = false,
+                    iconId = "i1",
+                    position = 3,
+                ),
+                accountEntity(id = "a2", archived = true),
+                accountEntity(id = "a3", deletedAt = "2026-12-30"),
+            ),
+        )
+        db.icons().upsert(
+            listOf(
+                iconEntity(id = "i2", position = 2, active = false),
+                iconEntity(id = "i1", position = 1),
+            ),
+        )
+
+        val all = repo.categoriesSnapshot()
+        assertEquals(setOf("e1", "a1"), all.map { it.id }.toSet())
+        val account = all.first { it.id == "a1" }
+        assertEquals("purse_done", account.rawType)
+        assertEquals("card", account.subtype)
+        assertEquals(123.45, account.value, DELTA)
+        assertEquals("i1", account.icon)
+        assertTrue(account.color.isEmpty())
+        assertTrue(!account.showInReport)
+
+        assertEquals(listOf("i1"), repo.iconsSnapshot().map { it.id })
+        assertEquals(listOf("e1", "a1"), repo.observeCategories().first().map { it.id })
+    }
+
+    @Test
+    fun `позиции счетов меняются транзакцией и становятся грязными`() = runBlocking {
+        db.accounts().upsert(
+            listOf(
+                accountEntity(id = "c1", position = 0),
+                accountEntity(id = "c2", position = 1),
             ),
         )
 
@@ -247,59 +287,56 @@ class LedgerRepositoryTest {
         val active = repo.categoriesSnapshot()
         assertEquals(listOf("c2", "c1"), active.map { it.id })
         assertEquals(listOf(0, 5), active.map { it.position })
-        assertTrue(db.categories().dirty().map { it.id }.containsAll(listOf("c1", "c2")))
+        assertTrue(db.accounts().dirty().map { it.id }.containsAll(listOf("c1", "c2")))
         repo.updateAccountPositions(emptyMap())
         assertEquals(listOf("c2", "c1"), repo.categoriesSnapshot().map { it.id })
     }
 
     @Test
-    fun `правка счёта обновляет поля, сохраняет скрытые и не трогает совпавшую строку`() = runBlocking {
-        db.categories().upsert(
-            listOf(
-                categoryEntity(
-                    id = "c1",
-                    name = "Старое",
-                    color = "#111111",
-                    icon = "old",
-                    currency = "RUB",
-                    value = 10.0,
-                    type = "purse",
-                    colorFalse = "#222222",
-                    phone = "phone",
-                    position = 4,
-                    showInReport = 0,
-                    subtype = "bank_card",
-                    valueLimit = 99.0,
-                    multicurrency = "1",
-                    dataUp = "2026-10-01 00:00:00",
+    fun `правка счёта обновляет поля и вид, сохраняет версию и не трогает совпавшую строку`() =
+        runBlocking {
+            db.accounts().upsert(
+                listOf(
+                    accountEntity(
+                        id = "c1",
+                        name = "Старое",
+                        kind = "card",
+                        currency = "RUB",
+                        openingBalanceMinor = 1_000L,
+                        position = 4,
+                        archived = false,
+                        includeInBalance = true,
+                        showInReport = true,
+                        iconId = "old",
+                        version = 7,
+                        owner = "u1",
+                        deletedAt = "",
+                        dirty = false,
+                    ),
                 ),
-            ),
-        )
+            )
 
-        repo.updateAccount("c1", "Новое", "#333333", "new", "USD", 25.0, "purse_done")
-        val updated = db.categories().active().single()
-        assertEquals("Новое", updated.name)
-        assertEquals("#333333", updated.color)
-        assertEquals("new", updated.icon)
-        assertEquals("USD", updated.currency)
-        assertEquals(25.0, updated.value, DELTA)
-        assertEquals("purse_done", updated.type)
-        assertEquals("", updated.dataUp)
-        assertEquals("#222222", updated.colorFalse)
-        assertEquals("phone", updated.phone)
-        assertEquals(4, updated.position)
-        assertEquals(0, updated.showInReport)
-        assertEquals("bank_card", updated.subtype)
-        assertEquals(99.0, updated.valueLimit, DELTA)
-        assertEquals("1", updated.multicurrency)
+            repo.updateAccount("c1", "Новое", "saving", "new", "USD", 2_500L, false, false)
+            val updated = db.accounts().byId("c1")!!
+            assertEquals("Новое", updated.name)
+            assertEquals("saving", updated.kind)
+            assertEquals("new", updated.iconId)
+            assertEquals("USD", updated.currency)
+            assertEquals(2_500L, updated.openingBalanceMinor)
+            assertEquals(false, updated.includeInBalance)
+            assertEquals(false, updated.showInReport)
+            assertEquals(true, updated.dirty)
+            assertEquals(4, updated.position)
+            assertEquals(7, updated.version)
+            assertEquals("u1", updated.owner)
 
-        db.categories().markPushed("c1", "2026-10-02 00:00:00")
-        repo.updateAccount("c1", "Новое", "#333333", "new", "USD", 25.0, "purse_done")
-        assertEquals("2026-10-02 00:00:00", db.categories().active().first { it.id == "c1" }.dataUp)
+            db.accounts().upsert(listOf(updated.copy(dirty = false)))
+            repo.updateAccount("c1", "Новое", "saving", "new", "USD", 2_500L, false, false)
+            assertEquals(false, db.accounts().byId("c1")!!.dirty)
 
-        repo.updateAccount("missing", "x", "", "", "RUB", 0.0, "purse")
-        assertEquals(1, db.categories().active().size)
-    }
+            repo.updateAccount("missing", "x", "other", "", "RUB", 0L, true, true)
+            assertEquals(1, db.accounts().all().size)
+        }
 
     @Test
     fun `метки создаются, связи заменяются и читаются по операциям`() = runBlocking {
@@ -333,6 +370,26 @@ class LedgerRepositoryTest {
 
         // Пачки по 400 id: репозиторий режет IN-запрос, не передавая SQLite слишком много аргументов.
         assertTrue(repo.tagNamesFor((1..401).map { "op-$it" }).isEmpty())
+    }
+
+    @Test
+    fun `связи меток разных позиций не перетирают друг друга`() = runBlocking {
+        val tagA = repo.createTag("Дом")
+        val tagB = repo.createTag("Работа")
+        val operations = (1..20).map { "op-$it" }
+
+        // Позиции покупки сохраняются подряд, в одну миллисекунду: ID связей должны быть разными.
+        val fixedClock = LedgerRepositoryImpl(db, session, clock = { 1_000L })
+        operations.forEach { op ->
+            fixedClock.replaceTagLinks(op, setOf(tagA.id, tagB.id))
+        }
+
+        operations.forEach { op ->
+            assertEquals(setOf(tagA.id, tagB.id), repo.tagIdsForTransaction(op))
+        }
+        val active = db.tagLinks().dirty().filter { it.status == 1 }
+        assertEquals(operations.size * 2, active.size)
+        assertEquals(active.size, active.map { it.id }.distinct().size)
     }
 
     private fun sample(id: String = "sample") = Transaction(

@@ -43,7 +43,7 @@ class PlanningScreenTest : ComposeTestBase() {
     fun loadingShowsIndicator() {
         content(PlanningUiState.Loading)
         compose.onNodeWithTag("loading_indicator").assertIsDisplayed()
-        compose.onNodeWithText("ProCoins 2").assertIsDisplayed()
+        compose.onNodeWithText("GoPinkMoney").assertIsDisplayed()
     }
 
     @Test

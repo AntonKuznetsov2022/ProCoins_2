@@ -3,6 +3,7 @@ package ru.procoins.reborn.domain.repository
 import kotlinx.coroutines.flow.Flow
 import ru.procoins.reborn.domain.model.Budget
 import ru.procoins.reborn.domain.model.Category
+import ru.procoins.reborn.domain.model.LedgerIcon
 import ru.procoins.reborn.domain.model.MonthKey
 import ru.procoins.reborn.domain.model.Subcategory
 import ru.procoins.reborn.domain.model.Tag
@@ -24,25 +25,29 @@ interface LedgerRepository {
 
     suspend fun categoriesSnapshot(): List<Category>
 
+    /** Активный справочник иконок tb_icon в порядке POSITION. */
+    suspend fun iconsSnapshot(): List<LedgerIcon>
+
     /**
      * Новые `POSITION` счетов после ручного перемещения. Строки становятся «грязными»
-     * (`DATA_UP = ''`) и уходят на сервер при следующей синхронизации.
+     * и уходят на сервер при следующей синхронизации.
      */
     suspend fun updateAccountPositions(positions: Map<String, Int>)
 
     /**
-     * Правка счёта из шторки: имя, цвет, иконка, валюта, `VALUE` и `TYPE` (`purse`/`purse_done`).
-     * Строка сразу становится «грязной» (`DATA_UP = ''`) и уходит на сервер при следующей
-     * синхронизации; скрытые поля протокола и `SUBTYPE`/`POSITION` не трогаются.
+     * Правка счёта из шторки: имя, вид (`KIND`), иконка из tb_icon, валюта, начальный остаток
+     * в копейках, участие в балансе и отчётах. Запись становится «грязной» и уходит на сервер
+     * (PATCH); архив и позиция не меняются.
      */
     suspend fun updateAccount(
         id: String,
         name: String,
-        color: String,
-        icon: String,
+        kind: String,
+        iconId: String,
         currency: String,
-        value: Double,
-        rawType: String,
+        openingBalanceMinor: Long,
+        includeInBalance: Boolean,
+        showInReport: Boolean,
     )
 
     suspend fun budgetsSnapshot(): List<Budget>

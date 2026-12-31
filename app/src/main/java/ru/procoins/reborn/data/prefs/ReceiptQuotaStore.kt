@@ -6,50 +6,50 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import ru.procoins.reborn.domain.model.ReceiptQuota
-import ru.procoins.reborn.domain.model.ReceiptQuotaDay
 import ru.procoins.reborn.domain.model.receiptQuotaAt
 import ru.procoins.reborn.domain.repository.ReceiptQuotaRepository
-import java.time.Instant
 
-private val Context.receiptQuotaDataStore by preferencesDataStore(name = "procoins_receipt_quota")
+private const val DATASTORE_NAME = "gopinkmoney_receipt_quota"
+private const val LEGACY_DATASTORE_NAME = "procoins_receipt_quota"
+
+private val Context.receiptQuotaDataStore by preferencesDataStore(name = DATASTORE_NAME)
 
 /**
- * Локальный счётчик суточного лимита провайдера чеков.
- *
- * Время берётся из заголовка `Date` ответа API: если часы телефона убегут вперёд, счётчик
- * не перескочит на новые сутки раньше сервера и лимит не «обнулится» зря. Сохранённая разница
- * «сервер − устройство» применяется и к текущему моменту между запросами.
- *
- * [observe] тикает раз в [TICK_MS], поэтому в настройках сами меняются и остаток, и время
- * обнуления, и «последний ответ API» — без перезахода на экран.
+ * Старый локальный счётчик квоты не переносится: его ключи несовместимы с новой подсказкой,
+ * а сама квота приходит с сервера. Файл удаляется при первом обращении к хранилищу.
+ */
+private fun receiptQuotaStoreData(context: Context): DataStore<Preferences> {
+    deleteLegacyDataStore(context.dataStoreDirectory, LEGACY_DATASTORE_NAME)
+    return context.receiptQuotaDataStore
+}
+
+/**
+ * Последняя квота проверок чека, которую вернул сервер. Счётчик не локальный: [save]
+ * сохраняет limit/used/resets_at из ответа, а [observe] сам пересчитывает остаток при
+ * наступлении resets_at. Значения нужны только для подсказки в настройках.
  */
 class ReceiptQuotaStore internal constructor(
     private val dataStore: DataStore<Preferences>,
-    private val limit: Int,
-    private val demo: Boolean = false,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ReceiptQuotaRepository {
 
     constructor(
         context: Context,
-        limit: Int,
-        demo: Boolean = false,
         clock: () -> Long = System::currentTimeMillis,
-    ) : this(context.receiptQuotaDataStore, limit, demo, clock)
+    ) : this(receiptQuotaStoreData(context), clock)
 
     private object Keys {
-        val DAY = stringPreferencesKey("day")
+        val LIMIT = intPreferencesKey("limit")
         val USED = intPreferencesKey("used")
-        val SERVER_AT = longPreferencesKey("server_at")
-        val DEVICE_AT = longPreferencesKey("device_at")
+        val RESETS_AT = longPreferencesKey("resets_at")
         val CHECKED_AT = longPreferencesKey("checked_at")
     }
 
@@ -58,38 +58,22 @@ class ReceiptQuotaStore internal constructor(
 
     override suspend fun current(): ReceiptQuota = build(dataStore.data.first())
 
-    override suspend fun recordFetch(serverTimeMillis: Long?) {
-        if (demo) return
-        val deviceNow = clock()
+    override suspend fun save(quota: ReceiptQuota) {
         dataStore.edit { prefs ->
-            if (serverTimeMillis != null) {
-                prefs[Keys.SERVER_AT] = serverTimeMillis
-                prefs[Keys.DEVICE_AT] = deviceNow
-            }
-            val now = serverTimeMillis?.let(Instant::ofEpochMilli) ?: correctedNow(prefs, deviceNow)
-            val day = ReceiptQuotaDay.key(now)
-            val previous = if (prefs[Keys.DAY] == day) prefs[Keys.USED] ?: 0 else 0
-            prefs[Keys.DAY] = day
-            prefs[Keys.USED] = previous + 1
-            prefs[Keys.CHECKED_AT] = now.toEpochMilli()
+            prefs[Keys.LIMIT] = quota.limit
+            prefs[Keys.USED] = quota.used
+            prefs[Keys.RESETS_AT] = quota.resetsAt.toEpochMilli()
+            prefs[Keys.CHECKED_AT] = (quota.checkedAt ?: Instant.ofEpochMilli(clock())).toEpochMilli()
         }
     }
 
     private fun build(prefs: Preferences): ReceiptQuota = receiptQuotaAt(
-        limit = limit,
-        demo = demo,
-        savedDay = prefs[Keys.DAY],
-        savedUsed = prefs[Keys.USED] ?: 0,
+        limit = prefs[Keys.LIMIT] ?: DEFAULT_LIMIT,
+        used = prefs[Keys.USED] ?: 0,
+        resetsAt = prefs[Keys.RESETS_AT]?.let(Instant::ofEpochMilli),
         checkedAt = prefs[Keys.CHECKED_AT],
-        now = correctedNow(prefs, clock()),
+        now = Instant.ofEpochMilli(clock()),
     )
-
-    /** Текущий момент с поправкой на последний ответ API; до первого запроса — часы телефона. */
-    private fun correctedNow(prefs: Preferences, deviceNow: Long): Instant {
-        val server = prefs[Keys.SERVER_AT] ?: return Instant.ofEpochMilli(deviceNow)
-        val device = prefs[Keys.DEVICE_AT] ?: return Instant.ofEpochMilli(deviceNow)
-        return Instant.ofEpochMilli(deviceNow + (server - device))
-    }
 
     private fun ticker(): Flow<Unit> = flow {
         while (true) {
@@ -99,6 +83,8 @@ class ReceiptQuotaStore internal constructor(
     }
 
     private companion object {
+        /** До первого ответа сервера показываем известный лимит провайдера. */
+        const val DEFAULT_LIMIT = 15
         const val TICK_MS = 20_000L
     }
 }

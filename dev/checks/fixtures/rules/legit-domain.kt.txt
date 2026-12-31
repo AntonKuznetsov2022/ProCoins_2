@@ -1,0 +1,19 @@
+// path: app/src/main/java/ru/procoins/reborn/domain/probe/Legit.kt
+// expect: none
+package ru.procoins.reborn.domain.probe
+
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import kotlin.math.abs
+import kotlinx.coroutines.flow.Flow
+import ru.procoins.reborn.domain.model.Money
+
+private val month = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM")
+val error = ru.procoins.reborn.domain.model.AppError.Unexpected("x")
+
+// import java.io.File
+// ru.procoins.reborn.data.Ledger
+val note = "java.io.File and ru.procoins.reborn.ui.Foo"

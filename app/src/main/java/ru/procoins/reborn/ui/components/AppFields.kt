@@ -1,32 +1,31 @@
 package ru.procoins.reborn.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,8 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +65,20 @@ import ru.procoins.reborn.ui.theme.AppType
  * Подпись над полем — не `label` внутри рамки: так поле не растёт, когда в нём есть значение,
  * и стоит на одной линии с соседним полем в паре «счёт → статья».
  */
+
+/** Подпись ошибки под полем: отступ [R.dimen.space_xs], текст — supporting/error. */
+@Composable
+fun AppFieldError(show: Boolean, @StringRes message: Int, modifier: Modifier = Modifier) {
+    if (!show) return
+    Column(modifier = modifier) {
+        Spacer(Modifier.height(dimensionResource(R.dimen.space_xs)))
+        Text(
+            text = stringResource(message),
+            style = AppType.supporting,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
 
 /** Подпись поля: overline 12/16, капс на рендере (`SectionHeader` живёт по тому же правилу). */
 @Composable
@@ -130,10 +148,6 @@ fun AppFieldBox(
  *
  * [prefix] — знак валюты перед суммой; он стоит в той же строке, что и текст, поэтому сумма
  * начинается сразу после него, а не после фиксированного отступа.
- *
- * [caretAtEnd] — для текста, который подставляется извне (адрес из аккаунта Google): каретка
- * встаёт за последним символом. По умолчанию она остаётся там, где была, — внешняя замена
- * текста курсор не двигает.
  */
 @Composable
 fun AppTextField(
@@ -149,7 +163,6 @@ fun AppTextField(
     enabled: Boolean = true,
     readOnly: Boolean = false,
     isError: Boolean = false,
-    caretAtEnd: Boolean = false,
     textStyle: TextStyle = AppType.field,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -165,15 +178,11 @@ fun AppTextField(
     val style = textStyle.copy(color = contentColor)
 
     // `BasicTextField(String)` на внешнюю замену текста сохраняет прежнюю Selection, а у поля,
-    // которого касался только код, она нулевая — каретка остаётся в начале подставленного адреса.
-    // Поэтому значение живёт в [TextFieldValue]: каретку можно перевести в конец, а ввод
-    // пользователя приходит из `onValueChange` как есть.
+    // которого касался только код, она нулевая. Значение живёт в [TextFieldValue], чтобы
+    // внешняя замена не сбрасывала позицию каретки.
     var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
     if (value != fieldValue.text) {
-        fieldValue = fieldValue.copy(
-            text = value,
-            selection = if (caretAtEnd) TextRange(value.length) else fieldValue.selection,
-        )
+        fieldValue = fieldValue.copy(text = value)
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -231,60 +240,59 @@ fun AppTextField(
 }
 
 /**
- * Поле выбора (счёт, статья, подкатегория, метки): та же рамка, что у [AppTextField], но
- * вместо ввода — тап по полю. Меню рисует вызывающий экран: у статьи оно двухуровневое,
- * у меток — с поиском и созданием.
+ * Поле выбора значения: та же рамка [AppFieldBox], что у [AppTextField], но по нажатию
+ * открывает нижнюю шторку [FormPickerSheet], а не выпадающий список. Подпись — над полем;
+ * выбранный вариант подсвечивает шторка, своего меню у поля нет.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppSelectField(
+internal fun AppPickerField(
     value: String,
     label: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+    title: String,
+    options: List<FormPickerOption>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String? = null,
     enabled: Boolean = true,
-    trailingIcon: (@Composable () -> Unit)? = {
-        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-    },
     testTag: String? = null,
-    menu: @Composable ColumnScope.() -> Unit,
 ) {
+    var sheetOpen by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
         FieldLabel(label)
         Spacer(Modifier.height(dimensionResource(R.dimen.field_label_gap)))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = onExpandedChange,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            AppFieldBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
-                    .let { if (testTag == null) it else it.testTag(testTag) },
-                enabled = enabled,
-            ) {
-                Text(
-                    text = value.ifEmpty { placeholder.orEmpty() },
-                    style = AppType.field,
-                    color = if (value.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+        AppFieldBox(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = { sheetOpen = true },
                 )
-                trailingIcon?.invoke()
-            }
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { onExpandedChange(false) },
-                matchAnchorWidth = true,
-            ) {
-                menu()
-            }
+                .let { if (testTag == null) it else it.testTag(testTag) },
+            enabled = enabled,
+        ) {
+            Text(
+                text = value,
+                style = AppType.field,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+    if (sheetOpen) {
+        FormPickerSheet(
+            title = title,
+            options = options,
+            selectedIds = setOf(selectedId),
+            onSelect = { id ->
+                sheetOpen = false
+                onSelect(id)
+            },
+            onDismiss = { sheetOpen = false },
+        )
     }
 }
 
@@ -340,69 +348,45 @@ fun FormFieldBox(
 }
 
 /**
- * Поле выбора формы «Пульс»: иконка слева, две строки (значение и подпись) и шеврон справа.
- * Если значения нет, остаётся одна подпись — как пустое поле «Со счёта (из)» в макете.
- * Меню — то же [ExposedDropdownMenu] с якорем, поэтому выбор применяется существующим
- * паттерном формы.
+ * Поле выбора формы «Пульс»: иконка слева, значение и (если задана) подпись под ним.
+ * Без подписи поле показывает только значение; справа стрелки нет — выбор открывается
+ * нижней шторкой [FormPickerSheet] по нажатию на всё поле.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormSelectField(
     value: String,
-    label: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = "",
     leadingIcon: (@Composable () -> Unit)? = null,
     testTag: String? = null,
-    menu: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth()) {
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = onExpandedChange,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            FormFieldBox(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
-                    .let { if (testTag == null) it else it.testTag(testTag) },
-                focused = expanded,
-            ) {
-                leadingIcon?.invoke()
-                Column(Modifier.weight(1f)) {
-                    if (value.isNotBlank()) {
-                        Text(
-                            text = value,
-                            style = AppType.bodyEmphasis,
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = label,
-                        style = AppType.supporting,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(dimensionResource(R.dimen.icon_size_field)),
+    FormFieldBox(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .let { if (testTag == null) it else it.testTag(testTag) },
+    ) {
+        leadingIcon?.invoke()
+        Column(Modifier.weight(1f)) {
+            if (value.isNotBlank()) {
+                Text(
+                    text = value,
+                    style = AppType.field,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { onExpandedChange(false) },
-                matchAnchorWidth = true,
-            ) {
-                menu()
+            if (label.isNotBlank()) {
+                Text(
+                    text = label,
+                    style = AppType.supporting,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -460,4 +444,62 @@ fun FormTextField(
             },
         )
     }
+}
+
+/**
+ * Поле пароля с глазком показа. Одинаково на входе и регистрации: тач-цель 48 в ширину
+ * при иконке 20, подпись действия — на кликабельной области (ATF: SpeakableTextPresentCheck).
+ */
+@Composable
+fun AppPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    visible: Boolean,
+    onVisibilityToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    testTag: String? = null,
+    toggleTestTag: String? = null,
+) {
+    val toggleLabel = stringResource(
+        if (visible) R.string.login_hide_password else R.string.login_show_password
+    )
+    val toggleModifier = Modifier
+        .fillMaxHeight()
+        .width(dimensionResource(R.dimen.touch_target))
+        .clickable(
+            role = Role.Button,
+            onClickLabel = toggleLabel,
+            onClick = onVisibilityToggle,
+        )
+        .semantics { contentDescription = toggleLabel }
+        .then(if (toggleTestTag == null) Modifier else Modifier.testTag(toggleTestTag))
+    AppTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        visualTransformation = if (visible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            Box(
+                modifier = toggleModifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(dimensionResource(R.dimen.icon_size_field)),
+                )
+            }
+        },
+        testTag = testTag,
+    )
 }

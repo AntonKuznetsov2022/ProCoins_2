@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Снимает 16 состояний HTML-прототипа ProCoins 2 в PNG (Playwright, Firefox headless).
+// Снимает 28 состояний HTML-прототипа GoPinkMoney в PNG (Playwright, Firefox headless).
 // Запуск: node scripts/capture-preview.js [--out /tmp/procoins-shots]
 // Зависимость: playwright (npm i playwright && npx playwright install firefox)
 //   либо путь: PLAYWRIGHT_PATH=/path/to/playwright node scripts/capture-preview.js
@@ -42,11 +42,28 @@ const proto = path.resolve(__dirname, '..', 'prototype');
   await panel('lock'); await shot('09-lock');
   await panel('pinsetup'); await shot('10-pinsetup');
   await panel('account-sheet'); await shot('11-account');
+  await panel('account-edit'); await shot('11-account-edit');
   await panel('transactions'); await p.click('.tx-row[data-id="t1"]'); await shot('12-tx-sheet');
   await panel('budget'); await shot('13-budget');
-  await p.click('#scr-budget [data-act="budget-month"][data-delta="1"]'); await shot('14-budget-empty');
+  await p.click('#scr-budget [data-act="budget-month-select"][data-month="2027-01"]'); await shot('14-budget-empty');
   await panel('notifications'); await shot('15-notifications');
   await panel('accounts'); await shot('16-accounts');
+  await panel('invest-securities'); await shot('17-invest-securities');
+  await panel('invest-stock'); await shot('18-invest-stock');
+  await panel('invest-bond'); await shot('19-invest-bond');
+  await panel('invest-rates'); await shot('20-invest-rates');
+  await panel('invest-ops'); await shot('21-invest-ops');
+  await panel('invest-form'); await shot('22-invest-form');
+  await panel('invest-securities'); await p.click('#variant-row [data-variant="error"]'); await shot('23-invest-error');
+  await panel('invest-ops'); await p.click('#variant-row [data-variant="empty"]'); await shot('24-invest-ops-empty');
+  await panel('register'); await shot('25-register');
+  await p.fill('#register-email', 'new@example.com');
+  await p.fill('#register-pwd', 'secret12');
+  await p.fill('#register-pwd2', 'secret13');
+  await p.waitForTimeout(250);
+  await shot('26-register-error');
+  await p.click('#variant-row [data-variant="content"]');
+  await panel('pinsetup-after-login'); await shot('27-pinsetup-after-login');
   console.log('shots ->', outDir, '| page errors:', JSON.stringify(errs));
   await b.close();
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

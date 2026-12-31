@@ -56,6 +56,12 @@ interface TransactionDao {
     @Query("UPDATE transactions SET data_up = :dataUp WHERE id = :id")
     suspend fun markPushed(id: String, dataUp: String)
 
+    @Query("UPDATE transactions SET category_id = :newId WHERE category_id = :oldId")
+    suspend fun relinkCategoryId(oldId: String, newId: String)
+
+    @Query("UPDATE transactions SET from_category_id = :newId WHERE from_category_id = :oldId")
+    suspend fun relinkFromCategoryId(oldId: String, newId: String)
+
     @Query("DELETE FROM transactions WHERE uid = :uid")
     suspend fun clearForUser(uid: String)
 }
@@ -63,14 +69,25 @@ interface TransactionDao {
 @Dao
 interface CategoryDao {
 
-    @Query("SELECT * FROM categories WHERE status = 1 ORDER BY position ASC")
+    /** Статьи и цели; старые счета (`purse`/`purse_done`) живут уже в таблице accounts. */
+    @Query(
+        "SELECT * FROM categories WHERE status = 1 " +
+            "AND type NOT IN ('purse', 'purse_done') ORDER BY position ASC"
+    )
     fun observeActive(): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories WHERE status = 1 ORDER BY position ASC")
+    @Query(
+        "SELECT * FROM categories WHERE status = 1 " +
+            "AND type NOT IN ('purse', 'purse_done') ORDER BY position ASC"
+    )
     suspend fun active(): List<CategoryEntity>
 
     @Query("SELECT * FROM categories WHERE data_up = ''")
     suspend fun dirty(): List<CategoryEntity>
+
+    /** Статьи, созданные локально: серверного id ещё нет, push создаст их в tb_category. */
+    @Query("SELECT * FROM categories WHERE data_up = '' AND server_id IS NULL")
+    suspend fun pendingSync(): List<CategoryEntity>
 
     @Query("SELECT MAX(data_up) FROM categories WHERE uid = :uid")
     suspend fun maxDataUp(uid: String): String?
@@ -78,15 +95,18 @@ interface CategoryDao {
     @Upsert
     suspend fun upsert(items: List<CategoryEntity>)
 
-    /** Ручной порядок счёта: та же строка сразу становится «грязной» для push. */
-    @Query("UPDATE categories SET position = :position, data_up = '' WHERE id = :id")
-    suspend fun updatePosition(id: String, position: Int)
-
     @Query("UPDATE categories SET data_up = :dataUp WHERE id = :id")
     suspend fun markPushed(id: String, dataUp: String)
 
     @Query("DELETE FROM categories WHERE uid = :uid")
     suspend fun clearForUser(uid: String)
+
+    /** Старые счета до перехода на tb_account: нужны для разовой загрузки на сервер. */
+    @Query("SELECT * FROM categories WHERE type IN ('purse', 'purse_done') ORDER BY position ASC")
+    suspend fun legacyAccounts(): List<CategoryEntity>
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteById(id: String)
 }
 
 @Dao
@@ -152,6 +172,10 @@ interface TagDao {
     @Query("SELECT * FROM tags WHERE data_up = ''")
     suspend fun dirty(): List<TagEntity>
 
+    /** Разово помечает все метки к отправке: починка потерянных на сервере меток. */
+    @Query("UPDATE tags SET data_up = ''")
+    suspend fun markAllDirty()
+
     @Query("SELECT MAX(data_up) FROM tags WHERE uid = :uid")
     suspend fun maxDataUp(uid: String): String?
 
@@ -189,6 +213,10 @@ interface TagLinkDao {
 
     @Query("SELECT * FROM tag_links WHERE data_up = ''")
     suspend fun dirty(): List<TagLinkEntity>
+
+    /** Разово помечает все связи меток к отправке: починка потерянных на сервере связей. */
+    @Query("UPDATE tag_links SET data_up = ''")
+    suspend fun markAllDirty()
 
     @Query("SELECT MAX(data_up) FROM tag_links WHERE uid = :uid")
     suspend fun maxDataUp(uid: String): String?

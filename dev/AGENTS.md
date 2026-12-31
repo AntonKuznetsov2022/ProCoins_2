@@ -1,4 +1,4 @@
-# AGENTS.md — правила проекта ProCoins 2
+# AGENTS.md — правила проекта GoPinkMoney
 
 Нормативный документ для любого, кто меняет код, ресурсы или требования. BRD (`dev/brd/brd-0*.md`)
 описывают **что** делает продукт; этот файл описывает **как** он устроен и что нельзя ломать.
@@ -27,6 +27,8 @@
 **Стек.** Модули `:app` и `:baselineprofile`, пакет `ru.procoins.reborn`. Compose + Material 3, Room, ручной `AppContainer`. Не добавлять Hilt, kapt, `kotlinOptions`, Retrofit, kotlinx.serialization, Navigation 3, Firebase. Палитра — «Пульс» из `Theme.kt`, не teal из общих скилов.
 
 **Запреты.** Слои `ui → domain → data`. MVI: `UiState` / `UiEvent` / `handleEvent` / `UiEffect`. Состояние — `collectAsStateWithLifecycle()`, не `collectAsState()`. Строки — `strings.xml`, размеры — `dimens.xml` (`0.dp` можно). Цвет и кегль — только `ui/theme`. Экран берёт слот `AppType`, не `MaterialTheme.typography`. Общий UI — `ui/components` (`AppChipRow`, `AppSearchField`, `AppScreenScaffold`), не собирать заново.
+Перед новым компонентом — поиск по `ui/components` и списку в `procoins-design-system`.
+Выбор значения из поля — нижняя шторка, не выпадающий список.
 
 **Команды.**
 
@@ -43,19 +45,19 @@ dev/tools/apk-drop.sh                         # отдача APK, не голы�
 
 **Скилы.** Перед правкой UI — `procoins-design-system` и этот файл, не учебный пример Hilt из `android-kotlin` / `material-3`. Макет до кода — HTML-прототип `dev/skills/procoins-html-mockup/prototype/`.
 
-**DSH.** После правки `.kt` хук гоняет `checkRules` на этот файл. Перед «готово» — `quick-check`; красный контур не даёт закончить ход, не больше двух раз за сессию. Gradle пишет в `~/.gradle`: в песочнице сразу полный доступ к диску (§2).
+**DSH.** После правки `.kt` хук гоняет `checkRules` на этот файл; нарушения он показывает красным контуром — с ними ход не заканчивается. Перед «готово» — `quick-check`; полный прогон — не чаще двух раз за сессию (повторный красный — чинить, а не перезапускать). Gradle пишет в `~/.gradle`: в песочнице сразу полный доступ к диску (§2).
 
 ## 1. Что за проект
 
 | | |
 |---|---|
-| Приложение | ProCoins 2 — Android-клиент личного учёта |
+| Приложение | GoPinkMoney — Android-клиент личного учёта |
 | Package / namespace | `ru.procoins.reborn` |
 | Точка входа | `.MainActivity` (`FragmentActivity` — требование `androidx.biometric`) |
 | Модули | `:app` и `:baselineprofile` (генератор Baseline-профиля, `com.android.test`) |
-| Источник данных | Room; сервер `procoins.ru` — только через синхронизацию |
+| Источник данных | Room; вход — PocketBase `gopinkmoney.ru`; счета, статьи и инвестиции синхронизируются по кнопке и при входе в приложение, таблицы бюджета — Phase 2 |
 | Язык интерфейса | русский; все строки в `strings.xml` |
-| Экранов | 12: бюджет (первая вкладка), быстрый ввод (главная вкладка), операции, счета (заглушка), аналитика, планы, настройки, уведомления (заглушка), форма операции, вход, замок, создание кода |
+| Экранов | 17: бюджет (первый в таб-ряду), быстрый ввод (стартовый), операции, счета (заглушка), аналитика, планы, настройки, уведомления (заглушка), форма операции, правка счёта, новая статья (расход/поступление), новый счёт, инвестиции, вход, регистрация, замок, создание кода |
 
 Исходники: `app/src/main/java/ru/procoins/reborn/{domain,data,ui,di}`. Тесты — только JVM
 в `app/src/test`, `androidTest` нет (§14, стенд — `dev/docs/testing.md`).
@@ -70,8 +72,8 @@ dev/tools/apk-drop.sh                         # отдача APK, не голы�
 | AGP | 9.5.3 — Kotlin компилирует сам, `org.jetbrains.kotlin.android` **не применяется** |
 | Kotlin | 2.4.21 (плагин `kotlin.plugin.compose`), `kotlinOptions {}` не существует |
 | Gradle | 9.9.4 (wrapper) |
-| Compose | BOM 2026.09.00, Material 3 |
-| SDK | compileSdk 37 · targetSdk 37 · minSdk 26 · JDK 17 (на этой машине — JBR 25 из Android Studio) |
+| Compose | BOM 2026.09.00; Material 3 1.5.0-rc01 поверх BOM (Expressive-компоненты; пин — `libs.versions.toml`) |
+| SDK | compileSdk 37 · targetSdk 37 · minSdk 26 · целевой JDK 17 (CI: temurin 17; на этой машине Gradle исполняет JBR 25 из Android Studio) |
 | Хранилище | Room 2.8.5 (KSP 2.3.13, схема экспортируется в `app/schemas`) · DataStore 1.3.0 |
 | Сеть | OkHttp 5.5.1 + `org.json`, без Retrofit и kotlinx.serialization |
 | DI / навигация | ручной `AppContainer` + `LocalContainer` · Navigation Compose 2.10.2 |
@@ -102,10 +104,14 @@ dev/tools/apk-drop.sh
 обновляется и называется, что именно красное. Подробности — `dev/APK.md`.
 
 **checkRules** (`dev/checks/root-checks.gradle.kts`) — единственная реализация механических
-правил; `.ps1`/`.sh` только обёртки. Новое правило добавляется в `RuleGate.lineRules` вместе
-с фикстурой в `dev/checks/fixtures/rules/`, иначе `checkRulesSelfTest` красный. Что не ловится
+правил; `.ps1`/`.sh` только обёртки. Новое правило добавляется в `RuleGate`
+(построчное, файловое или отдельная проверка вроде манифеста) вместе с фикстурой
+в `dev/checks/fixtures/rules/`, иначе `checkRulesSelfTest` красный. Что не ловится
 статически (мёртвые API, поведение на устройстве) — ревью по §5–§7. Список проверок — в самой
-задаче: она пишет, что именно нарушено. Какой контур положен какому изменению — §10.
+задаче: она пишет, что именно нарушено. Какой контур положен какому изменению — §10. Сами
+правила проверяет `checkRulesDoc` (входит в полный `checkRules`): версии, пороги покрытия
+и бюджет из документов сверяются с `libs.versions.toml`, wrapper'ом и константами
+Gradle-задач, а ссылки и пути в `dev/**/*.md` обязаны резолвиться.
 
 **Устройство** — `dev/DEVICE.md`. «Поставь актуальную версию» выполняется сразу на физический
 телефон (приоритет OnePlus 8T, `1accbcdb`). Эмулятор вместо подключённого телефона не
@@ -121,9 +127,11 @@ Gradle пишет в `~/.gradle` (в Windows — `%USERPROFILE%\.gradle`), вн�
 
 Скилы `android-kotlin` и `material-3` держат общий учебный пример: Hilt, `hiltViewModel`,
 `@Inject`, сборка экрана через `stateIn`, Turbine, старые teal-сиды. В этом репозитории
-образец — соседний экран и этот файл. Первый блок кода модель копирует буквально, поэтому
-Hilt, `kapt`, `kotlinOptions`, `collectAsState()`, Navigation 3, Retrofit, kotlinx.serialization
-и любую новую зависимость не добавлять. Палитра — «Пульс» из `Theme.kt` (§6), не `#005C55`.
+сначала ищем готовые блоки и сверяемся со скилом `procoins-architecture` (живой образец —
+`SettingsScreen`/`SettingsViewModel` и этот файл), а не копируем случайный соседний экран.
+Первый блок кода модель копирует буквально, поэтому Hilt, `kapt`, `kotlinOptions`,
+`collectAsState()`, Navigation 3, Retrofit, kotlinx.serialization и любую новую зависимость
+не добавлять. Палитра — «Пульс» из `Theme.kt` (§6), не `#005C55`.
 
 `ui → domain → data`, одно направление. Обратных импортов нет.
 
@@ -133,6 +141,8 @@ Hilt, `kapt`, `kotlinOptions`, `collectAsState()`, Navigation 3, Retrofit, kotli
   записи — `TransactionFactory`, всё остальное — use case'ы в `domain/usecase`.
 - `data` реализует порты из `domain/repository`; мапперы — `data/mapper`.
 - `ui` не содержит расчётов: экран получает готовую read-модель (§4).
+- `ui` не импортирует `data`: экран получает данные через use case'ы из `AppContainer`
+  (`checkRules`, правило `ui-imports-data`).
 - Ручной DI: зависимости собираются в `di/AppContainer`, экран берёт контейнер из
   `LocalContainer` и создаёт ViewModel через `appViewModel { }` / `appViewModelWithState { }`.
   Hilt не добавляется.
@@ -147,6 +157,7 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
   без пары `isLoading + error`. Исключение — форма входа (`LoginUiState`): у неё нет
   асинхронной загрузки экрана, поэтому поля, признак отправки и ошибка живут в одном состоянии.
 - `sealed interface XxxUiEvent` — все действия пользователя, один `handleEvent`.
+  Форму объявлений и наличие `handleEvent` проверяет `checkRules` (правило `mvi-shape`).
 - `sealed interface XxxUiEffect : UiEffect` — одноразовые события, `MutableSharedFlow(replay = 0)`;
   UI собирает их один раз (`CollectUiEffects`). Не дублировать эффект состоянием.
 - Наружу отдаётся `StateFlow`/`SharedFlow`; `MutableStateFlow` — только приватный, через `asStateFlow()`.
@@ -167,10 +178,19 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
 Спецификация каркаса, тулбара и токенов — скил `procoins-design-system`. Здесь — запреты.
 
 - Только Compose + Material 3. XML-разметок, `findViewById` и `LiveData` нет.
+- Общий UI живёт в `ui/components`. Перед созданием нового компонента — поиск
+  по `ui/components`, списку в скиле `procoins-design-system` и прототипу: существующий
+  расширяется, новый заводится только при отсутствии аналога.
+- Выпадающих списков нет: выбор из поля (счёт, статья, подкатегория, метки, тип счёта,
+  валюта) всегда открывает нижнюю шторку `ModalBottomSheet` (`FormPickerSheet`) с подсветкой
+  выбранного. `ExposedDropdownMenu`, `DropdownMenu`, `DropdownMenuItem` и `AppSelectField`
+  не используются; поле выбора — `AppPickerField` (40) или `FormSelectField` (52).
 - Каркас экрана один — `AppScreenScaffold`. Шапка — `app_bar_height` (56) через `expandedHeight`,
-  не `Modifier.height`. На вкладках шапка — бренд «ProCoins 2», колокол (пустой экран уведомлений)
+  не `Modifier.height`. На вкладках шапка — бренд «GoPinkMoney» (`app_name`), колокол (пустой экран уведомлений)
   и аватар → «Настройки». «Настройки» — дочерний экран с «Назад», в панель вкладок не входит.
-  Вкладок шесть: Бюджет (первая), Быстрый ввод, Операции, Счета (заглушка), Аналитика, Планы.
+  Вкладок шесть: Бюджет (первая в таб-ряду), Быстрый ввод, Операции, Счета (заглушка),
+  Аналитика, Планы. Стартовый маршрут — Быстрый ввод (`startDestination = AppRoutes.QUICKADD`):
+  при запуске открывается он, а не первая вкладка.
 - Панель вкладок — плавающий `HorizontalFloatingToolbar` в `MainScaffold` плюс `FloatingActionButton`
   формы операции на **каждой** вкладке. `NavigationBar`, `DockedToolbar` и FAB-меню нет.
   Иконки вкладок — Material Symbols Outlined без подписей (подпись в `contentDescription`);
@@ -216,10 +236,13 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
   Все четыре — контракт палитры: производство читает `success`, остальные закреплены
   `AppColorsTest` и не удаляются как мёртвые. Роли `ColorScheme` они не заменяют.
 - `Type.kt` — единственное место `fontSize`, `FontWeight` и `FontFamily`. Шкала — 6 базовых
-  размеров / 8 слотов плюс `S7TopBar`. Новые размеры под экран не заводятся (BRD-05 §3.3, AC-10).
-  Экран берёт роль из `AppType`; `MaterialTheme.typography.*` в экранах запрещён.
+  размеров / 8 слотов плюс `S6-small` (caption 10/12 для меты плитки) и `S7TopBar`. Новые
+  размеры под экран не заводятся (BRD-05 §3.3, AC-10). Экран берёт роль из `AppType`;
+  `MaterialTheme.typography.*` в экранах запрещён.
 - Expressive: `MaterialExpressiveTheme` и `MotionScheme.expressive()`. Новые Expressive-компоненты —
-  только через `ui/components`. Переключатель вида операции — `AppChipRow`, поиск — `AppSearchField`.
+  только через `ui/components`. Переключатель вида операции — M3 Expressive connected button
+  group (`ToggleButton` + `ButtonGroupDefaults.connected*ButtonShapes`, один выбор, без иконок,
+  выбранная — `primaryContainer` / `onPrimaryContainer`), поиск — `AppSearchField`.
   Шкала и роли `AppType` под задачу не меняются.
 - Цвет и иконка категории приходят из данных (`CategoryColorDot`, `CategoryIcons`) и вне схемы.
   Контраст точки к `surface` не нормируется. Иконка подмешивает `onSurface` (`categoryIconTint`);
@@ -251,22 +274,26 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
   новая миграция в `AppMigrations.ALL` и обновлённая схема, обе правки в одном change-set.
   Шаг версии не перескакивается. `checkRules` ловит дыры `VERSION` / схем / миграций.
   Апгрейд с данными — `dev/DEVICE.md`.
-- Синхронизация: сначала push «грязных» (`DATA_UP = ''`) по таблицам через серверные теги
-  (`category.insert`, `subcategory.insert`, `budget.insert`, `transaction.insert`, `tags.insert`,
-  `tags_link.insert`), затем инкрементальный pull по `DATA_UP`. Автосинхронизация — WorkManager,
-  не `Application.onCreate`.
+- Синхронизация счетов, статей и инвестиций (`SyncAllUseCase`) запускается только по кнопке
+  «Синхронизировать сейчас» в настройках и при входе в приложение — на первом запуске и каждом
+  возврате из фона. В остальных случаях изменения живут только в Room; фоновой автосинхронизации
+  нет. Новые счета и статьи создаются локально и уходят на сервер при синхронизации (POST с
+  `client_id`, серверный id сохраняется в `server_id`); правки счетов — PATCH с `version + 1`.
+  Операции, бюджеты и метки на PocketBase пока не переносятся: легаси-протокол
+  (`ProCoinsApi`, `Protocol`, `SyncRepositoryImpl`) сохранён до отдельной задачи Phase 2.
 - Курсы валют кэшируются в DataStore; `RUB` = 1.0.
 
 ## 8. Безопасность и приватность
 
-- `android:allowBackup="false"` и `res/xml/data_extraction_rules.xml`: `ssid` / `sspc` сессии и
-  PBKDF2-хеш кода блокировки не покидают устройство. Включать бэкап обратно нельзя.
+- `android:allowBackup="false"` и `res/xml/data_extraction_rules.xml`: токен PocketBase-сессии
+  и PBKDF2-хеш кода блокировки не покидают устройство. Включать бэкап обратно нельзя.
 - Код блокировки: PBKDF2-HMAC-SHA256, 60 000 итераций, соль 16 байт, сравнение за постоянное
   время. Открытый код не хранится и не логируется.
-- Токен провайдера чеков (`receipt.token` в `local.properties`) попадает в `BuildConfig` и в APK.
-  Это временная схема: в целевой архитектуре проверка чека уходит на сервер (BRD-06 §9),
-  и токен из приложения убирается. В логи и в `UiText` токен не попадает.
-- В логи не пишутся суммы, email, `ssid` / `sspc`, тело ответов сервера.
+- Токен провайдера чеков живёт только в серверном env и в APK не попадает. Приложение
+  отправляет строку QR на свой сервер `/v2/receipts/check` с токеном сессии PocketBase
+  и отдельно запрашивает остаток квоты по `GET /v2/receipts/quota` (BRD-06 §9, BRD-09 §3.4);
+  в логи и в `UiText` токен не попадает.
+- В логи не пишутся суммы, email, токен, пароль и тело ответов сервера.
 - Проект не пишет в Logcat вовсе: временный отладочный вывод удаляется до сдачи, постоянное
   логирование в репозиторий не добавляется.
 - Пользователю показывается текст из `strings.xml` по типу `AppError`, а не тело ответа.
@@ -288,8 +315,15 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
 - Апгрейд версий (AGP, Kotlin, Compose, AndroidX) — отдельная задача со своим прогоном
   сборки, тестов и линта. Внутри фичи версии не поднимаются.
 - Форматирование держат `.editorconfig` (IDE) и `checkRules`; ktlint/detekt не добавляются.
+- Стандартная библиотека Kotlin/JDK вместо самописного: `isEmpty()`, `count {}`, `maxOf`,
+  `java.time` и т. п. Эквивалентные замены ловит гейт CI `./gradlew stdlibAudit -PstdlibFailOnHits`;
+  остальное — ревью.
 - Удалять код, а не комментировать: мёртвых `// TODO` и «на будущее» в проекте нет.
-  Готовый домен без экрана помечается KDoc'ом «test seam» и имеет тест.
+  Готовый домен без экрана помечается KDoc'ом «test seam» и имеет тест (гейт CI —
+  `./gradlew deadCodeAudit -PdeadCodeFailOnHits`).
+- Перед созданием нового UI-компонента — поиск готового (`ui/components`, скил
+  `procoins-design-system`, прототип, `compose-catalog` для M3); новый — только если
+  аналога нет; дубли после правки ловит `scan-ui-duplication`.
 - Второе использование → вынести в компонент/функцию; третье — копия запрещена.
 
 ## 10. Гейты качества
@@ -301,16 +335,17 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
 |---|---|---|
 | Сборка | `:app:assembleDebug` | успех; 0 предупреждений — включён `allWarningsAsErrors` (`app/build.gradle.kts`) |
 | Тесты | `:app:testDebugUnitTest` | 100 % passed, 0 skipped |
-| Линт | `:app:lintDebug` | 0 error; warning — только напоминания об обновлении версий |
+| Линт | `:app:lintDebug` | 0 error; новые warning'и не добавляются — допустимы только напоминания о версиях (сверка — ревью по lint-отчёту) |
 | Release | `:app:assembleRelease` | успех; R8 не ломает Room, `org.json` и ML Kit |
-| Приватность | манифест | `allowBackup="false"` + `dataExtractionRules` на месте |
-| Правила | `./gradlew checkRules` | 0 нарушений; остальное — ревью по §5–§7 |
+| Приватность | манифест | `allowBackup="false"` + `dataExtractionRules` на месте — проверяет `checkRules` (`manifest-privacy`) |
+| Правила | `./gradlew checkRules` | 0 нарушений (включая `checkRulesDoc`: документы не разошлись с кодом); остальное — ревью по §5–§7 |
 | Бюджет | `./gradlew checkChangeBudget` | change-set в лимитах §9 |
-| Покрытие | `./gradlew :app:checkCoverage` | domain ≥ 92,4 %, ui ≥ 81,8 % (без `ui/theme` и Compose-лямбд), data ≥ 93,6 %; ниже — BUILD FAILED |
+| Покрытие | `./gradlew :app:checkCoverage` | domain ≥ 96,3 %, ui ≥ 87,1 % (без `ui/theme` и Compose-лямбд), data ≥ 94,6 %; ниже — BUILD FAILED; выше порога больше чем на 1 п.п. — BUILD FAILED с требованием поднять порог |
 
 | Что меняется | Контур | Почему не полный набор |
 |---|---|---|
 | комментарий, KDoc, `strings.xml`, `dimens.xml` | `./gradlew checkRules` | кода нет, ломаться нечему |
+| `dev/checks/**` (правила, фикстуры, аудиты) | `./gradlew checkRules` | полный прогон тянет все самотесты механики; приложение не меняется |
 | `ui` (Compose) без новых зависимостей и API | `dev/tools/quick-check.sh --tests "<класс>"` | точечный тест дешевле всего набора |
 | `domain` / `data`, use case, маппер, DAO, миграция, протокол | `dev/tools/quick-check.sh --tests "<класс>"` | то же |
 | `proguard-rules.pro`, Room, ML Kit, `org.json`, shrink ресурсов | `:app:assembleRelease` | ломает именно R8 |
@@ -334,12 +369,14 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
 7. R8: ML Kit требует keep-правил из `proguard-rules.pro`, иначе после shrink сканер падает.
 8. `fontScale` = 1 принудительно; не «починить» это — значит разъехать вёрстку.
 9. `google-services` / Firebase / сторонней аналитики нет и не добавляется.
-10. `Password` / `sspc` уходят на сервер в base64, как в оригинале; менять протокол нельзя —
-    клиент должен оставаться совместимым с `ru.var.procoins.app`.
+10. Вход в приложении — PocketBase (`auth-with-password`, JWT в DataStore); легаси
+    `ProCoinsApi` / `Protocol` / `SyncRepositoryImpl` оставлены для переноса синхронизации,
+    `ssid` / `sspc` в сессии не хранятся. Старые сессии procoins.ru не переносятся — нужен
+    повторный вход.
 11. `BasicTextField(String)` на внешнюю замену текста сохраняет прежнюю Selection, а у поля,
     которого касался только код, она нулевая: каретка остаётся в начале подставленного текста.
-    Текст, приходящий извне (адрес из аккаунта Google), проводим через `TextFieldValue` —
-    в проекте это `AppTextField(..., caretAtEnd = true)` (`ui/components/AppFields.kt`).
+    Текст, приходящий извне, проводим через `TextFieldValue` — в проекте это
+    `AppTextField` (`ui/components/AppFields.kt`).
 12. Сумма операции — это `Σ lines` (`FormUiState.Content.total`), а не отдельное поле
     `amount`; `amount` живёт только у перевода. Поле суммы в шапке формы редактирует
     единственную строку; при двух и более строках это read-only итог, а суммы правятся
@@ -357,10 +394,15 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
 16. Robolectric по умолчанию в LEGACY-режиме рисует заглушки Bitmap, и `procoins_icons.webp`
     отдаёт нулевой размер — `BitmapPainter` падает в шторке счёта. Тестам с этой иконкой
     нужен `@GraphicsMode(GraphicsMode.Mode.NATIVE)`.
-17. Не рисовать свой переключатель вида операции: только общий `AppChipRow` (`FilterChip`),
-    иначе высота и цвета разойдутся с фильтрами других экранов.
+17. Не рисовать свой переключатель вида операции: только M3 Expressive connected button group
+    (`ToggleButton` + `ButtonGroupDefaults.connected*ButtonShapes`, без иконок); `AppChipRow`
+    (`FilterChip`) остаётся фильтрам и меткам, `AppTagChip` — метке-чипу для показа.
 18. В полях суммы — только число: кнопки «+» и разбора выражений («150+200») в форме нет,
     это решение владельца; не возвращать механизм.
+19. `checkRulesDoc` читает пороги покрытия из `dev/checks/app-checks.gradle.kts` регуляркой
+    `"слой" to число` по всему файлу. Литерал такого вида в самотесте (например,
+    `mapOf("domain" to 95.3)`) подменяет порог и ломает сверку с §10; в самотесте проверяйте
+    поля карты по отдельности, а не сравнивайте её с `mapOf("domain" to …)`.
 
 Ловушка, найденная при отладке, вписывается в этот список тем же change-set'ом: §11 растёт
 из практики, а не по плану.
@@ -398,7 +440,8 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
 не уходит в **Done**, пока тесты не написаны, не прогнаны и покрытие не зафиксировано
 в комментарии (§13). Тесты — только JVM в `app/src/test`, `androidTest` не заводится.
 
-Пороги line-покрытия — таблица §10. При росте покрытия порог поднимается тем же change-set'ом.
+Пороги line-покрытия — таблица §10. При росте покрытия порог поднимается тем же change-set'ом;
+храповик проверяет `:app:checkCoverage`: факт выше порога больше чем на 1 п.п. — BUILD FAILED.
 Стенд (Robolectric, обвязка, JaCoCo, что писать в комментарий) — `dev/docs/testing.md`.
 Ручной прогон нативного окружения — `dev/DEVICE.md`.
 
@@ -410,13 +453,16 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
   UI-изменении вместе с Compose и сверяется на Testing (§13). Отдельные HTML-прототипы не создаём.
   В Studio — приложение 420×888; Web 1440×1000 — панель выбора экранов, тем и состояний.
 - Скилы проекта (`dev/skills/`): `m3-mobile-design` (канон M3 и генератор схемы),
-  `procoins-design-system` (токены, каркас, реестр девиаций), `procoins-html-mockup`,
-  `design-workflow` (`PROCESS.md`, `SKILLS.md`).
+  `procoins-design-system` (токены, каркас, реестр девиаций), `procoins-architecture`
+  (переиспользование блоков, MVI-шаблон экрана и тестов), `procoins-html-mockup`,
+  `design-workflow` (`PROCESS.md`, `SKILLS.md`), `procoins-quality-report` (аудит качества
+  командой `qualityReport`, §16).
 - `compose-catalog`, `compose-design-review`, `compose-preview`, `compose-ui-builder`
   в репозитории не лежат: они ставятся в `~/.agents/skills/`.
 - Расхождения с M3 — `dev/docs/m3-audit-2026-12-17.md` (девиации только из реестра §10).
   Целевой процесс — `dev/docs/m3-design-process-tobe.md`.
-- Гейты: `quick-check`, тесты, coverage, lint; ATF — `compose-render check a11y`. После
+- Гейты: `quick-check`, тесты, coverage, lint; ATF — `compose-preview check a11y --fail-on
+  warnings` (как в CI; отдельный бинарь `compose-render` есть не в каждой версии CLI). После
   семантических правок без смены пикселей сбросить `build/compose-previews/{data,renders}`
   (audit §7).
 
@@ -433,7 +479,10 @@ UI-shape проекта — **MVI**, одинаковый на всех экра
   1. **Что сделано** — по пунктам, обычными словами, без деталей реализации.
   2. **Как проверить** — что открыть, запустить или посмотреть, чтобы убедиться самому.
   3. **Что дальше / что не сделано** — недоделанное называется честно и явно.
-- Прогон `cpdAudit`, `deadCodeAudit`, `deadChecks` или `scan-ui-duplication` отвечает так.
+- Общий аудит качества — `./gradlew qualityReport` (скил `procoins-quality-report`): он гоняет
+  гейты четырёх классов дефектов и пишет `build/reports/quality/report.md`. Ответ пересказывает
+  этот отчёт по схеме ниже и не добавляет своих находок.
+- Прогон `qualityReport`, `cpdAudit`, `deadCodeAudit`, `deadChecks` или `scan-ui-duplication` отвечает так.
   Схема «что сделано / как проверить / что дальше» остаётся, но вместо списка находок — вердикт.
   Сначала одно-два предложения: сколько случаев «Править», сколько «Оставить» и коротко почему
   оставленные трогать не надо. Дальше таблица, по строке на каждый случай, и только после чтения

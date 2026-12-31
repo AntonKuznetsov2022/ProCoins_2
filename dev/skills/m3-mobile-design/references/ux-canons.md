@@ -52,5 +52,5 @@
 
 ## Доступность (кратко; полный чек-лист — checklist.md)
 - Контраст, тач-цели, семантика (roles/contentDescription), фокус-порядок,
-  крупный шрифт, подписи не только цветом. Автоматика: compose-render check a11y
+  крупный шрифт, подписи не только цветом. Автоматика: compose-preview check a11y
   (ATF-находки) и compose-design-review.

@@ -250,7 +250,7 @@ class TransactionFormViewModelTest {
         assertEquals("a2", income.accountId)
         assertEquals("RUB", income.currency)
         assertNull(income.exchangeRate)
-        assertEquals("50000,00", income.lines.single().amount)
+        assertEquals("50000", income.lines.single().amount)
         assertEquals("Зарплата", income.description)
         assertEquals("2026-10-01", income.date)
         assertFalse(income.hasReceipt)
@@ -262,7 +262,7 @@ class TransactionFormViewModelTest {
         assertEquals("a1", transfer.accountId)
         assertEquals("a2", transfer.destinationId)
         assertEquals("", transfer.categoryId)
-        assertEquals("500,00", transfer.amount)
+        assertEquals("500", transfer.amount)
         assertEquals("RUB", transfer.currency)
         assertNull(transfer.exchangeRate)
         assertEquals(500.0, transfer.total, DELTA)
@@ -307,7 +307,7 @@ class TransactionFormViewModelTest {
             assertEquals(listOf("p1", "p2"), state.lines.map { it.transactionId })
             assertEquals(listOf("e1", "e2"), state.lines.map { it.categoryId })
             assertEquals(listOf("s1", ""), state.lines.map { it.subcategoryId })
-            assertEquals(listOf("100,00", "200,00"), state.lines.map { it.amount })
+            assertEquals(listOf("100", "200"), state.lines.map { it.amount })
             assertEquals(listOf("Покупка", "Покупка"), state.lines.map { it.comment })
             assertEquals("Покупка", state.description)
             assertEquals("2026-10-10", state.date)
@@ -456,7 +456,7 @@ class TransactionFormViewModelTest {
         viewModel.handleEvent(FormUiEvent.KindChanged(TransactionKind.Expense))
 
         val expense = content(viewModel)
-        assertEquals(listOf("500,00"), expense.lines.map { it.amount })
+        assertEquals(listOf("500"), expense.lines.map { it.amount })
         assertEquals(500.0, expense.total, DELTA)
         assertEquals("", expense.amount)
 
@@ -465,7 +465,7 @@ class TransactionFormViewModelTest {
         viewModel.handleEvent(FormUiEvent.KindChanged(TransactionKind.Transfer))
 
         val transfer = content(viewModel)
-        assertEquals("300,00", transfer.amount)
+        assertEquals("300", transfer.amount)
         assertTrue(transfer.lines.isNotEmpty())
     }
 
@@ -545,6 +545,25 @@ class TransactionFormViewModelTest {
             viewModel.handleEvent(FormUiEvent.CategorySelected("missing"))
             assertSame(same, viewModel.uiState.value)
         }
+
+    @Test
+    fun `ввод суммы оставляет одну запятую и не больше двух знаков после неё`() = runTest(dispatcher) {
+        val viewModel = viewModel(prefillCategoryId = "e1")
+        loaded(viewModel)
+
+        viewModel.handleEvent(FormUiEvent.AmountChanged("12,345"))
+        assertEquals("12,34", content(viewModel).amount)
+
+        viewModel.handleEvent(FormUiEvent.AmountChanged("1,2,3"))
+        assertEquals("1,23", content(viewModel).amount)
+
+        viewModel.handleEvent(FormUiEvent.AmountChanged("1.5"))
+        assertEquals("1,5", content(viewModel).amount)
+
+        val line = content(viewModel).lines.single()
+        viewModel.handleEvent(FormUiEvent.LineAmountChanged(line.key, "100,999"))
+        assertEquals("100,99", content(viewModel).lines.single().amount)
+    }
 
     @Test
     fun `сумма, дата и описание обновляются и снимают ошибку`() = runTest(dispatcher) {
@@ -1514,7 +1533,7 @@ class TransactionFormViewModelTest {
         assertTrue(state.receiptRetryable)
         assertEquals(2, state.lines.size)
         assertEquals(listOf("Молоко", "Хлеб"), state.lines.map { it.comment })
-        assertEquals(listOf("100,00", "100,00"), state.lines.map { it.amount })
+        assertEquals(listOf("100", "100"), state.lines.map { it.amount })
         assertTrue(state.lines.all { it.subcategoryId.isEmpty() })
     }
 
@@ -1580,6 +1599,95 @@ class TransactionFormViewModelTest {
         assertFalse(state.receiptRetryable)
         assertEquals(error.toUiText(), state.receiptFailure)
         assertEquals(FormUiEffect.ShowMessage(error.toUiText()), effect.await())
+    }
+
+    @Test
+    fun `очистка чека удаляет позиции из чека и сохраняет дату`() = runTest(dispatcher) {
+        val source = FakeReceiptSource(
+            result = ApiResult.Ok(
+                Receipt(
+                    shop = "Магнит",
+                    total = 200.0,
+                    items = listOf(
+                        ReceiptItem("Молоко", 100.0, 1.0, 100.0),
+                        ReceiptItem("Хлеб", 100.0, 1.0, 100.0),
+                    ),
+                ),
+            ),
+        )
+        val viewModel = viewModel(prefillCategoryId = "e1", receiptSource = source)
+        loaded(viewModel)
+        viewModel.handleEvent(FormUiEvent.ReceiptScanned(VALID_QR))
+        advanceUntilIdle()
+        val scanned = content(viewModel)
+        assertEquals(2, scanned.lines.size)
+
+        viewModel.handleEvent(FormUiEvent.ReceiptCleared)
+
+        val state = content(viewModel)
+        assertNull(state.receipt)
+        assertNull(state.fetchedReceipt)
+        assertEquals(scanned.date, state.date)
+        assertEquals(1, state.lines.size)
+        assertEquals("", state.lines.single().amount)
+        assertEquals("", state.lines.single().comment)
+    }
+
+    @Test
+    fun `очистка чека оставляет позицию, добавленную вручную`() = runTest(dispatcher) {
+        val source = FakeReceiptSource(
+            result = ApiResult.Ok(
+                Receipt(
+                    shop = "Магнит",
+                    total = 200.0,
+                    items = listOf(
+                        ReceiptItem("Молоко", 100.0, 1.0, 100.0),
+                        ReceiptItem("Хлеб", 100.0, 1.0, 100.0),
+                    ),
+                ),
+            ),
+        )
+        val viewModel = viewModel(prefillCategoryId = "e1", receiptSource = source)
+        loaded(viewModel)
+        viewModel.handleEvent(FormUiEvent.ReceiptScanned(VALID_QR))
+        advanceUntilIdle()
+        viewModel.handleEvent(FormUiEvent.LineAdded)
+        val manual = content(viewModel).lines.last()
+
+        viewModel.handleEvent(FormUiEvent.ReceiptCleared)
+
+        val state = content(viewModel)
+        assertEquals(listOf(manual.key), state.lines.map { it.key })
+        assertEquals("", state.lines.single().amount)
+    }
+
+    @Test
+    fun `очистка чека отменяет незавершённый запрос позиций`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val source = FakeReceiptSource(
+            result = ApiResult.Ok(
+                Receipt(
+                    shop = "Магнит",
+                    total = 100.0,
+                    items = listOf(ReceiptItem("Молоко", 100.0, 1.0, 100.0)),
+                ),
+            ),
+        ).apply { this.gate = gate }
+        val viewModel = viewModel(prefillCategoryId = "e1", receiptSource = source)
+        loaded(viewModel)
+        viewModel.handleEvent(FormUiEvent.ReceiptScanned(VALID_QR))
+        assertTrue(content(viewModel).receiptLoading)
+
+        viewModel.handleEvent(FormUiEvent.ReceiptCleared)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val state = content(viewModel)
+        assertNull(state.receipt)
+        assertNull(state.fetchedReceipt)
+        assertFalse(state.receiptLoading)
+        assertEquals(1, state.lines.size)
+        assertEquals("", state.lines.single().amount)
     }
 
     @Test

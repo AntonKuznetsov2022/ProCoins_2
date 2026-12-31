@@ -113,6 +113,17 @@ class AppLockSessionTest {
         assertTrue(session.unlocked.value)
     }
 
+    @Test
+    fun `вход по паролю просит настроить код до конца сценария`() {
+        assertFalse(session.setupRequested.value)
+
+        session.requestSetup()
+        assertTrue(session.setupRequested.value)
+
+        session.finishSetup()
+        assertFalse(session.setupRequested.value)
+    }
+
     private companion object {
         val GRACE = 1.seconds
     }

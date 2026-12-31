@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,14 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,12 +59,15 @@ import ru.procoins.reborn.ui.components.AppScreenScaffold
 import ru.procoins.reborn.ui.components.ErrorState
 import ru.procoins.reborn.ui.components.appCardContainerColor
 import ru.procoins.reborn.ui.components.LoadingState
+import ru.procoins.reborn.ui.components.MonthAnimatedContent
+import ru.procoins.reborn.ui.components.MonthStrip
 import ru.procoins.reborn.ui.components.categoryColor
 import ru.procoins.reborn.ui.components.categoryIcon
 import ru.procoins.reborn.ui.components.categoryIconTint
-import ru.procoins.reborn.ui.components.tabContentPadding
+import ru.procoins.reborn.ui.components.horizontalSwipe
+import ru.procoins.reborn.ui.components.tabHeaderTopPadding
+import ru.procoins.reborn.ui.components.tabPagePadding
 import ru.procoins.reborn.ui.format.monthNameGenitive
-import ru.procoins.reborn.ui.format.monthTitle
 import ru.procoins.reborn.ui.theme.AppType
 
 /** Тёмная подпись на hero-карточке: приглушаем не роль, а только её прозрачность. */
@@ -109,20 +110,58 @@ fun BudgetContent(
                 onRetry = { onEvent(BudgetUiEvent.Retry) },
                 modifier = Modifier.padding(inner),
             )
-            is BudgetUiState.Content -> {
-                if (state.overview.hasBudget) {
-                    BudgetMonthContent(
-                        overview = state.overview,
+            is BudgetUiState.Content -> BudgetContentPages(
+                overview = state.overview,
+                inner = inner,
+                onEvent = onEvent,
+            )
+        }
+    }
+}
+
+/**
+ * Страница «Бюджета»: лента месяцев закреплена сверху, а содержимое месяца листается
+ * страницей — как страницы быстрого ввода. Свайп по карточкам и пустому состоянию
+ * переключает месяц, а новый месяц въезжает сбоку.
+ */
+@Composable
+private fun BudgetContentPages(
+    overview: BudgetMonthOverview,
+    inner: PaddingValues,
+    onEvent: (BudgetUiEvent) -> Unit,
+) {
+    val horizontal = dimensionResource(R.dimen.screen_padding_horizontal)
+    Column(Modifier.fillMaxSize()) {
+        BudgetMonthStrip(
+            month = overview.month,
+            onEvent = onEvent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontal)
+                .padding(top = tabHeaderTopPadding(inner)),
+        )
+        MonthAnimatedContent(
+            targetState = overview,
+            monthOf = { it.month },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) { page ->
+            if (page.hasBudget) {
+                BudgetMonthContent(
+                    overview = page,
+                    contentPadding = tabPagePadding(
                         inner = inner,
-                        onEvent = onEvent,
-                    )
-                } else {
-                    BudgetEmptyMonth(
-                        overview = state.overview,
-                        inner = inner,
-                        onEvent = onEvent,
-                    )
-                }
+                        top = dimensionResource(R.dimen.space_md),
+                    ),
+                    onEvent = onEvent,
+                )
+            } else {
+                BudgetEmptyMonth(
+                    overview = page,
+                    contentPadding = tabPagePadding(inner = inner, top = 0.dp),
+                    onEvent = onEvent,
+                )
             }
         }
     }
@@ -131,31 +170,37 @@ fun BudgetContent(
 @Composable
 private fun BudgetMonthContent(
     overview: BudgetMonthOverview,
-    inner: androidx.compose.foundation.layout.PaddingValues,
+    contentPadding: PaddingValues,
     onEvent: (BudgetUiEvent) -> Unit,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = tabContentPadding(inner),
+        modifier = Modifier
+            .fillMaxSize()
+            .horizontalSwipe(
+                onPrevious = { onEvent(BudgetUiEvent.PreviousMonth) },
+                onNext = { onEvent(BudgetUiEvent.NextMonth) },
+            ),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_md)),
     ) {
-        item(key = "month") {
-            BudgetMonthNavigator(month = overview.month, onEvent = onEvent)
+        item(key = "hero") {
+            BudgetHero(overview, Modifier.testTag("budget_hero"))
         }
-        item(key = "hero") { BudgetHero(overview) }
         item(key = "stats") { BudgetStats(overview) }
         overview.alerts.firstOrNull()?.let { alert ->
             item(key = "alert") { BudgetAlertBanner(alert) }
         }
-        item(key = "limits-title") {
-            Text(
-                text = stringResource(R.string.budget_limits_title),
-                style = AppType.bodyEmphasis,
-                modifier = Modifier.padding(top = dimensionResource(R.dimen.space_xs)),
-            )
-        }
-        items(overview.topLimits, key = { it.categoryId }) { limit ->
-            BudgetLimitCard(limit)
+        if (overview.topLimits.isNotEmpty()) {
+            item(key = "limits-title") {
+                Text(
+                    text = stringResource(R.string.budget_limits_title),
+                    style = AppType.bodyEmphasis,
+                    modifier = Modifier.padding(top = dimensionResource(R.dimen.space_xs)),
+                )
+            }
+            items(overview.topLimits, key = { it.categoryId }) { limit ->
+                BudgetLimitCard(limit)
+            }
         }
     }
 }
@@ -163,86 +208,42 @@ private fun BudgetMonthContent(
 @Composable
 private fun BudgetEmptyMonth(
     overview: BudgetMonthOverview,
-    inner: androidx.compose.foundation.layout.PaddingValues,
+    contentPadding: PaddingValues,
     onEvent: (BudgetUiEvent) -> Unit,
 ) {
-    Column(
+    val pageSwipe = Modifier.horizontalSwipe(
+        onPrevious = { onEvent(BudgetUiEvent.PreviousMonth) },
+        onNext = { onEvent(BudgetUiEvent.NextMonth) },
+    )
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(tabContentPadding(inner)),
+            .padding(contentPadding)
+            .then(pageSwipe),
+        contentAlignment = Alignment.Center,
     ) {
-        BudgetMonthNavigator(month = overview.month, onEvent = onEvent)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            BudgetEmptyState(overview.month)
-        }
+        BudgetEmptyState(overview.month)
     }
 }
 
 @Composable
-private fun BudgetMonthNavigator(
+private fun BudgetMonthStrip(
     month: MonthKey,
     onEvent: (BudgetUiEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = { onEvent(BudgetUiEvent.PreviousMonth) },
-            modifier = Modifier.testTag("budget_previous_month"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = stringResource(R.string.budget_previous_month),
-                modifier = Modifier.size(dimensionResource(R.dimen.top_bar_icon_size)),
-            )
-        }
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = CircleShape,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .height(dimensionResource(R.dimen.budget_month_pill_height))
-                        .padding(horizontal = dimensionResource(R.dimen.space_lg)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = monthTitle(month),
-                        style = AppType.bodyEmphasis,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        IconButton(
-            onClick = { onEvent(BudgetUiEvent.NextMonth) },
-            modifier = Modifier.testTag("budget_next_month"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.budget_next_month),
-                modifier = Modifier.size(dimensionResource(R.dimen.top_bar_icon_size)),
-            )
-        }
-    }
+    MonthStrip(
+        month = month,
+        onMonthSelected = { onEvent(BudgetUiEvent.MonthSelected(it)) },
+        modifier = modifier.testTag("budget_month_strip"),
+    )
 }
 
 @Composable
-private fun BudgetHero(overview: BudgetMonthOverview) {
+private fun BudgetHero(overview: BudgetMonthOverview, modifier: Modifier = Modifier) {
     val inverse = MaterialTheme.colorScheme.inverseOnSurface
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(dimensionResource(R.dimen.card_corner)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.inverseSurface,
@@ -341,9 +342,9 @@ private fun BudgetHeroRing(overview: BudgetMonthOverview) {
 }
 
 @Composable
-private fun BudgetStats(overview: BudgetMonthOverview) {
+private fun BudgetStats(overview: BudgetMonthOverview, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_md)),
     ) {
         BudgetStatCard(
@@ -401,14 +402,14 @@ private fun BudgetStatCard(
 }
 
 @Composable
-private fun BudgetAlertBanner(alert: BudgetAlert) {
+private fun BudgetAlertBanner(alert: BudgetAlert, modifier: Modifier = Modifier) {
     val text = if (alert.overspent) {
         stringResource(R.string.budget_alert_overspent, alert.name, Money.format(alert.overrun))
     } else {
         stringResource(R.string.budget_alert_near_limit, alert.name, alert.percent)
     }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = RoundedCornerShape(dimensionResource(R.dimen.card_corner)),
@@ -439,7 +440,7 @@ private fun BudgetAlertBanner(alert: BudgetAlert) {
 }
 
 @Composable
-private fun BudgetLimitCard(limit: BudgetLimit) {
+private fun BudgetLimitCard(limit: BudgetLimit, modifier: Modifier = Modifier) {
     val accent = remember(limit.color, limit.categoryId) {
         categoryColor(limit.color, limit.categoryId.hashCode())
     }
@@ -453,7 +454,7 @@ private fun BudgetLimitCard(limit: BudgetLimit) {
         )
     }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = appCardContainerColor(),
         shape = RoundedCornerShape(dimensionResource(R.dimen.card_corner)),
         border = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {

@@ -1,10 +1,14 @@
 package ru.procoins.reborn.ui.screens.budget
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +40,7 @@ class BudgetScreenTest : ComposeTestBase() {
     fun loadingShowsIndicatorAndBrand() {
         content(BudgetUiState.Loading)
         compose.onNodeWithTag("loading_indicator").assertIsDisplayed()
-        compose.onNodeWithText("ProCoins 2").assertIsDisplayed()
+        compose.onNodeWithText("GoPinkMoney").assertIsDisplayed()
     }
 
     @Test
@@ -55,7 +59,9 @@ class BudgetScreenTest : ComposeTestBase() {
     fun contentShowsHeroStatsAlertAndTopLimits() {
         content(BudgetUiState.Content(demoOverview()))
 
-        compose.onNodeWithText("Декабрь 2026").assertIsDisplayed()
+        compose.onNodeWithTag("budget_month_strip").assertIsDisplayed()
+        compose.onNodeWithTag("month_item_2026-12").assertIsSelected()
+        compose.onNodeWithText("Декабрь").assertIsDisplayed()
         compose.onNodeWithText(text(R.string.budget_left)).assertIsDisplayed()
         compose.onNodeWithText(Money.format(30_520.0)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.budget_of_limit, Money.format(100_000.0))).assertIsDisplayed()
@@ -78,6 +84,12 @@ class BudgetScreenTest : ComposeTestBase() {
         assertEquals(0, all.size)
         val create = compose.onAllNodesWithText("Создать бюджет", substring = true).fetchSemanticsNodes()
         assertEquals(0, create.size)
+    }
+
+    @Test
+    fun contentWithoutLimitsAboveThresholdHidesLimitsSection() {
+        content(BudgetUiState.Content(demoOverview().copy(topLimits = emptyList())))
+        compose.onNodeWithText(text(R.string.budget_limits_title)).assertDoesNotExist()
     }
 
     @Test
@@ -117,7 +129,8 @@ class BudgetScreenTest : ComposeTestBase() {
         val events = mutableListOf<BudgetUiEvent>()
         content(BudgetUiState.Content(overview), events)
 
-        compose.onNodeWithText("Январь 2027").assertIsDisplayed()
+        compose.onNodeWithTag("month_item_2027-01").assertIsSelected()
+        compose.onNodeWithText("Январь").assertIsDisplayed()
         compose.onNodeWithText(text(R.string.budget_empty_title, "января")).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.budget_empty_hint)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.budget_limits_title)).assertDoesNotExist()
@@ -125,10 +138,22 @@ class BudgetScreenTest : ComposeTestBase() {
             assertEquals(0, it.size)
         }
 
-        compose.onNodeWithTag("budget_previous_month").performClick()
-        compose.onNodeWithTag("budget_next_month").performClick()
+        compose.onNodeWithTag("month_item_2026-12").performClick()
+        assertEquals(listOf<BudgetUiEvent>(BudgetUiEvent.MonthSelected(MonthKey("2026-12"))), events)
+    }
+
+    @Test
+    fun swipeAcrossContentEmitsMonthEvents() {
+        val events = mutableListOf<BudgetUiEvent>()
+        content(BudgetUiState.Content(demoOverview()), events)
+
+        compose.onNodeWithTag("budget_hero").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("budget_hero").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+
         assertEquals(
-            listOf(BudgetUiEvent.PreviousMonth, BudgetUiEvent.NextMonth),
+            listOf<BudgetUiEvent>(BudgetUiEvent.NextMonth, BudgetUiEvent.PreviousMonth),
             events,
         )
     }

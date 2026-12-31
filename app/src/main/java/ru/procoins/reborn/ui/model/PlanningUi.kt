@@ -3,13 +3,12 @@ package ru.procoins.reborn.ui.model
 import androidx.compose.runtime.Immutable
 import kotlin.math.roundToInt
 
-/** Строка счёта на обзоре: только данные для отрисовки. */
+/** Строка счёта на быстром вводе: только данные для отрисовки. */
 @Immutable
 data class AccountRowUi(
     val id: String,
     val name: String,
-    val color: String,
-    val icon: String,
+    val icon: AccountIconUi? = null,
     val balance: Double,
     val currency: String,
 )
@@ -26,6 +25,8 @@ data class BudgetRowUi(
     val progress: Float,
     val overspent: Boolean,
     val icon: String = "",
+    /** Иконка из tb_icon по id статьи; `null` — прежний выбор по названию/коду. */
+    val iconUi: AccountIconUi? = null,
 ) {
     /** Лимит задан: без него на быстром вводе нет заливки кольца и процента. */
     val hasLimit: Boolean get() = plan > 0.0

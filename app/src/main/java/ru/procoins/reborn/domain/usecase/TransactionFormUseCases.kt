@@ -25,6 +25,8 @@ data class TransactionFormData(
     val accounts: List<Category>,
     val categories: List<Category>,
     val destinations: List<Category>,
+    /** Остатки счетов в валюте счёта: их показывает шторка выбора во всех видах операции. */
+    val accountBalances: Map<String, Double> = emptyMap(),
     val subcategories: List<Subcategory>,
     /** Активные метки, отсортированные по алфавиту. */
     val tags: List<Tag>,
@@ -32,24 +34,31 @@ data class TransactionFormData(
     val selectedTagIds: Set<String>,
     val today: String,
     val currency: String,
+    /** Счёт по умолчанию из настроек: форма подставит его новой операции, если он есть. */
+    val defaultAccountId: String? = null,
     /** Позиции покупки, разнесённой по статьям; пусто — обычная операция. */
     val parts: List<Transaction> = emptyList(),
     /** Все активные категории: смена вида операции фильтрует их без нового запроса. */
     val allCategories: List<Category> = emptyList(),
 )
 
-class LoadTransactionFormUseCase(private val ledger: LedgerRepository) {
+class LoadTransactionFormUseCase(
+    private val ledger: LedgerRepository,
+    private val loadDefaultAccountId: suspend () -> String? = { null },
+) {
 
     suspend operator fun invoke(transactionId: String?, splitId: String? = null): TransactionFormData =
         coroutineScope {
             // Справочники, метки и операция не зависят друг от друга: читаются параллельно,
             // форма не ждёт сумму последовательных запросов к базе.
             val allAsync = async { ledger.categoriesSnapshot() }
+            val defaultAccountAsync = async { loadDefaultAccountId() }
             val tagsAsync = async { ledger.tagsSnapshot().sortedByName { it.name } }
             // Покупку правим по её позициям: счёт, дата и метки у них общие. Читаются только
             // строки группы, а не вся база операций.
             val partsAsync = async { splitId?.let { group -> ledger.splitPurchase(group) }.orEmpty() }
             val byIdAsync = async { transactionId?.let { ledger.transaction(it) } }
+            val transactionsAsync = async { ledger.transactionsSnapshot() }
 
             val all = allAsync.await()
             val accounts = all.filter { it.isAccount }.sortedWith(compareBy({ it.position }, { it.name }))
@@ -90,9 +99,19 @@ class LoadTransactionFormUseCase(private val ledger: LedgerRepository) {
                     ledger.subcategoriesSnapshot(selectedCategory).sortedByName { it.name }
                 }
             }
+            // У покупки метки собираются со всех позиций: прежняя версия оставляла метку
+            // только на части строк, и форма, читая первую позицию, показывала «нет меток»
+            // и при сохранении снимала метки со всей покупки.
             val selectedTagIdsAsync = async {
-                transaction?.let { ledger.tagIdsForTransaction(it.id) }.orEmpty()
+                val ids = if (parts.isNotEmpty()) parts.map { it.id } else listOfNotNull(transaction?.id)
+                ids.flatMap { ledger.tagIdsForTransaction(it) }.toSet()
             }
+            val accountBalances = BuildAccountsUseCase()(
+                transactions = transactionsAsync.await(),
+                categories = all,
+                displayCurrency = Money.BASE_CURRENCY,
+                rates = mapOf(Money.BASE_CURRENCY to 1.0),
+            ).associate { it.account.id to it.balance }
 
             TransactionFormData(
                 transaction = transaction,
@@ -100,11 +119,13 @@ class LoadTransactionFormUseCase(private val ledger: LedgerRepository) {
                 accounts = accounts,
                 categories = categories,
                 destinations = (accounts + targets).sortedWith(compareBy({ it.position }, { it.name })),
+                accountBalances = accountBalances,
                 subcategories = subcategoriesAsync.await(),
                 tags = tagsAsync.await(),
                 selectedTagIds = selectedTagIdsAsync.await(),
                 today = Dates.today(),
                 currency = currency,
+                defaultAccountId = defaultAccountAsync.await(),
                 parts = parts,
                 allCategories = all,
             )

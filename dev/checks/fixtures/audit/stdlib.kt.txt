@@ -1,0 +1,14 @@
+// expect: sizeZero, notIsEmpty, filterThenTerminal, mapSum, sortedReversed, javaMath, legacyDate, javaCollections
+package ru.procoins.reborn.domain.probe
+
+fun probe(items: List<Int>, name: String): Int {
+    val empty = items.size == 0
+    val present = !name.isEmpty()
+    val big = items.filter { it > 3 }.count()
+    val total = items.map { it * 2 }.sum()
+    val desc = items.sorted().reversed()
+    val top = Math.max(1, 2)
+    val now = java.util.Date()
+    val list = Arrays.asList(1, 2)
+    return total
+}

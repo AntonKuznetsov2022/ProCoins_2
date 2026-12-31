@@ -1,0 +1,31 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/probe/StateViewModel.kt
+// expect: mutable-flow-public, mutable-flow-public, mutable-flow-public, statein-policy, statein-policy
+package ru.procoins.reborn.ui.probe
+
+class StateViewModel : ViewModel() {
+    private val _state = MutableStateFlow<ProbeUiState>(ProbeUiState.Loading)
+    val state: StateFlow<ProbeUiState> = _state.asStateFlow()
+    private val _effects = MutableSharedFlow<ProbeUiEffect>(replay = 0)
+    val effects: SharedFlow<ProbeUiEffect> = _effects.asSharedFlow()
+    // val leaked = MutableStateFlow(0) — в комментарии не нарушение
+
+    val leaked = MutableStateFlow(0)
+    internal val events: MutableSharedFlow<ProbeUiEvent> = MutableSharedFlow()
+    var draft = MutableStateFlow<String?>(null)
+
+    val derived = repository.items
+        .map { it.size }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = 0,
+        )
+    val lazy = repository.items.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    val short = repository.items.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(1_000),
+        emptyList(),
+    )
+
+    fun handleEvent(event: ProbeUiEvent) = Unit
+}

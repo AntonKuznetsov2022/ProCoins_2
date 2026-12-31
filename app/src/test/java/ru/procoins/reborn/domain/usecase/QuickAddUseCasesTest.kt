@@ -1,12 +1,18 @@
 package ru.procoins.reborn.domain.usecase
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.procoins.reborn.domain.Fixtures
+import ru.procoins.reborn.domain.model.ApiResult
+import ru.procoins.reborn.domain.model.AppError
 import ru.procoins.reborn.domain.model.Category
+import ru.procoins.reborn.domain.model.CategoryKind
 import ru.procoins.reborn.domain.model.TransactionKind
+import ru.procoins.reborn.domain.repository.CategorySyncRepository
 
 /**
  * Правила пары «источник → цель» быстрого ввода: валидная пара даёт предзаполнение формы,
@@ -227,5 +233,53 @@ class BuildQuickAddIncomesUseCasesTest {
         )
 
         assertEquals(listOf("i1", "i2", "i3"), incomes.map { it.category.id })
+    }
+
+    @Test
+    fun `создание статьи нормализует имя и передаёт вид с иконкой`() = runTest {
+        val repository = FakeCategorySyncRepository()
+        val create = CreateCategoryUseCase(repository)
+
+        assertEquals(CategoryCreateResult.Saved, create(CategoryKind.Expense, "  Продукты  ", " i1 "))
+
+        assertEquals(Triple(CategoryKind.Expense, "Продукты", "i1"), repository.created.single())
+    }
+
+    @Test
+    fun `создание статьи не уходит на сервер с пустым именем и чужим видом`() = runTest {
+        val repository = FakeCategorySyncRepository()
+        val create = CreateCategoryUseCase(repository)
+
+        assertEquals(CategoryCreateResult.InvalidName, create(CategoryKind.Expense, "   ", "i1"))
+        assertEquals(CategoryCreateResult.InvalidKind, create(CategoryKind.Account, "Продукты", "i1"))
+        assertTrue(repository.created.isEmpty())
+    }
+
+    @Test
+    fun `ошибка сервера при создании статьи возвращается как Failed`() = runTest {
+        val repository = FakeCategorySyncRepository()
+        repository.result = ApiResult.Failure(AppError.Network)
+        val create = CreateCategoryUseCase(repository)
+
+        assertEquals(
+            CategoryCreateResult.Failed(AppError.Network),
+            create(CategoryKind.Income, "Премия", "i1"),
+        )
+    }
+
+    private class FakeCategorySyncRepository : CategorySyncRepository {
+        val created = mutableListOf<Triple<CategoryKind, String, String>>()
+        var result: ApiResult<Unit> = ApiResult.Ok(Unit)
+
+        override suspend fun create(
+            kind: CategoryKind,
+            name: String,
+            iconId: String,
+        ): ApiResult<Unit> {
+            created += Triple(kind, name, iconId)
+            return result
+        }
+
+        override suspend fun pushPending(): ApiResult<Int> = ApiResult.Ok(0)
     }
 }

@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import ru.procoins.reborn.R
 import ru.procoins.reborn.ui.theme.AppType
@@ -31,7 +33,10 @@ fun AppConfirmDialog(
         title = { Text(text = title, style = AppType.dialogTitle) },
         text = { Text(text = message, style = AppType.body) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("action_confirm"),
+            ) {
                 Text(
                     text = confirmLabel,
                     style = AppType.dialogButton,
@@ -40,7 +45,10 @@ fun AppConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("action_dismiss"),
+            ) {
                 Text(text = dismissLabel, style = AppType.dialogButton)
             }
         },

@@ -1,0 +1,18 @@
+// path: app/build.gradle.kts
+// expect: forbidden-stack, forbidden-stack, forbidden-stack, forbidden-stack, forbidden-stack, forbidden-stack, forbidden-stack, forbidden-stack, forbidden-stack
+plugins {
+    id("com.google.dagger.hilt.android")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.gms.google-services")
+}
+dependencies {
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.0")
+    implementation("com.google.firebase:firebase-analytics")
+    implementation("androidx.navigation3:navigation3-runtime:1.0.0")
+    kapt(libs.hilt.compiler)
+}
+kotlinOptions {
+    jvmTarget = "17"
+}
+// hilt retrofit kotlinx-serialization firebase google-services navigation3 kapt kotlinOptions

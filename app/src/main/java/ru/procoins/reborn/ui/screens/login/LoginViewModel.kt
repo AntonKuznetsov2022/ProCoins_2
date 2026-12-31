@@ -30,8 +30,6 @@ data class LoginUiState(
     val passwordVisible: Boolean = false,
     val loading: Boolean = false,
     val error: UiText? = null,
-    val googleAccounts: List<String>? = null,
-    val googleHint: UiText? = null,
 ) {
     val canSubmit: Boolean get() = !loading
 }
@@ -41,10 +39,6 @@ sealed interface LoginUiEvent {
     data class PasswordChanged(val value: String) : LoginUiEvent
     data object PasswordVisibilityToggled : LoginUiEvent
     data object Submit : LoginUiEvent
-    data class GoogleAccountsLoaded(val accounts: List<String>) : LoginUiEvent
-    data object GoogleAccountPickCancelled : LoginUiEvent
-    data class GoogleAccountPicked(val email: String) : LoginUiEvent
-    data object GoogleAccountsDialogDismissed : LoginUiEvent
 }
 
 sealed interface LoginUiEffect : UiEffect {
@@ -77,25 +71,6 @@ class LoginViewModel(
                 it.copy(passwordVisible = !it.passwordVisible)
             }
             LoginUiEvent.Submit -> submit()
-            is LoginUiEvent.GoogleAccountsLoaded -> _uiState.update {
-                if (event.accounts.isEmpty()) {
-                    it.copy(googleAccounts = null, googleHint = UiText.Res(R.string.login_no_accounts))
-                } else {
-                    it.copy(googleAccounts = event.accounts, googleHint = null)
-                }
-            }
-            LoginUiEvent.GoogleAccountPickCancelled -> _uiState.update {
-                it.copy(googleHint = null)
-            }
-            is LoginUiEvent.GoogleAccountPicked -> {
-                savedStateHandle[KEY_EMAIL] = event.email
-                _uiState.update {
-                    it.copy(email = event.email, googleAccounts = null, error = null)
-                }
-            }
-            LoginUiEvent.GoogleAccountsDialogDismissed -> _uiState.update {
-                it.copy(googleAccounts = null)
-            }
         }
     }
 

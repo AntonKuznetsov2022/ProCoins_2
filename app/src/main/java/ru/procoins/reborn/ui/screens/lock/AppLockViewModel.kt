@@ -17,6 +17,7 @@ import ru.procoins.reborn.domain.usecase.ObserveAppLockUseCase
 import ru.procoins.reborn.domain.usecase.PrepareAfterUnlockUseCase
 import ru.procoins.reborn.domain.usecase.UnlockSessionUseCase
 import ru.procoins.reborn.domain.usecase.VerifyPinUseCase
+import ru.procoins.reborn.ui.components.REJECT_ANIMATION_MILLIS
 import ru.procoins.reborn.ui.components.UNLOCK_ANIMATION_MILLIS
 import ru.procoins.reborn.ui.model.UiText
 
@@ -27,12 +28,13 @@ sealed interface AppLockUiState {
         val pinLength: Int,
         val entered: String,
         val error: UiText?,
-        val attemptsLeft: Int,
         val cooldownSeconds: Int,
         val biometricEnabled: Boolean,
         val biometricAvailable: Boolean,
-        /** Вход уже разрешён: точки набраны зелёными, данные готовятся, ввод заблокирован. */
+        /** Вход уже разрешён: идёт анимация точек, данные готовятся, ввод заблокирован. */
         val unlocking: Boolean,
+        /** Код неверный: точки подсвечены ошибкой и плавно сбрасываются, ввод заблокирован. */
+        val rejected: Boolean = false,
     ) : AppLockUiState
 }
 
@@ -66,6 +68,8 @@ class AppLockViewModel(
     private var cooldownJob: Job? = null
     private var checking = false
     private var unlocking = false
+    private var rejected = false
+    private var rejectJob: Job? = null
     private var biometricEnabled = false
     private var biometricAvailable = false
     private var settingsLoaded = false
@@ -106,7 +110,7 @@ class AppLockViewModel(
     }
 
     private fun digit(value: String) {
-        if (unlocking || checking || cooldownSeconds() > 0) return
+        if (unlocking || checking || rejected || cooldownSeconds() > 0) return
         if (entered.length >= pinLength) return
         error = null
         entered += value
@@ -118,7 +122,7 @@ class AppLockViewModel(
     }
 
     private fun backspace() {
-        if (unlocking || checking || entered.isEmpty()) return
+        if (unlocking || checking || rejected || entered.isEmpty()) return
         error = null
         entered = entered.dropLast(1)
         publish()
@@ -126,26 +130,29 @@ class AppLockViewModel(
 
     private fun verify(pin: String) {
         checking = true
-        entered = ""
+        // Введённые точки остаются на экране, пока проверяется код: при успехе их сменяет
+        // анимация входа, при ошибке — красная подсветка и плавный сброс.
+        publish()
         viewModelScope.launch {
             val result = verifyPin(pin)
             checking = false
             if (result is AppLockResult.Ok) {
                 startUnlocking()
             } else {
-                penalize()
-                publish()
+                rejectPin()
             }
         }
     }
 
     /**
      * Вход разрешён кодом или отпечатком: сначала готовим данные и только потом снимаем
-     * блокировку. Пока идёт подготовка, точки зелёные, а ввод и отпечаток заблокированы.
+     * блокировку. Пока идёт подготовка, идёт анимация точек, а ввод и отпечаток заблокированы.
      * Анимация входа не обрывается: если данные готовы раньше неё, замок досматривает её.
      */
     private fun startUnlocking() {
         if (unlocking) return
+        rejectJob?.cancel()
+        rejected = false
         unlocking = true
         error = null
         entered = ""
@@ -161,9 +168,14 @@ class AppLockViewModel(
         }
     }
 
-    /** Пять промахов подряд — пауза, чтобы код нельзя было перебрать вручную. */
-    private fun penalize() {
-        entered = ""
+    /**
+     * Код неверный: точки остаются заполненными, подсвечиваются ошибкой и через
+     * [REJECT_ANIMATION_MILLIS] плавно сбрасываются в пустой формат ввода. Ввод на это время
+     * заблокирован; сообщение об ошибке и счётчик попыток остаются на экране.
+     * Пять промахов подряд — пауза, чтобы код нельзя было перебрать вручную.
+     */
+    private fun rejectPin() {
+        rejected = true
         attemptsLeft = (attemptsLeft - 1).coerceAtLeast(0)
         if (attemptsLeft == 0) {
             cooldownUntil = now() + COOLDOWN_MILLIS
@@ -171,6 +183,14 @@ class AppLockViewModel(
             startCooldown()
         } else {
             error = UiText.Res(R.string.lock_error_wrong, listOf(attemptsLeft))
+            publish()
+        }
+        rejectJob?.cancel()
+        rejectJob = viewModelScope.launch {
+            delay(REJECT_ANIMATION_MILLIS.toLong())
+            rejected = false
+            entered = ""
+            publish()
         }
     }
 
@@ -203,11 +223,11 @@ class AppLockViewModel(
             } else {
                 error
             },
-            attemptsLeft = attemptsLeft,
             cooldownSeconds = seconds,
             biometricEnabled = biometricEnabled,
             biometricAvailable = biometricAvailable,
             unlocking = unlocking,
+            rejected = rejected,
         )
     }
 

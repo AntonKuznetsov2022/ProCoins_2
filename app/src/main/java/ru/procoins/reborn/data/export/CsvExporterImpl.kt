@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.procoins.reborn.data.local.db.AppDatabase
 import ru.procoins.reborn.data.local.entity.TransactionEntity
-import ru.procoins.reborn.data.local.entity.CategoryEntity
 import ru.procoins.reborn.data.local.entity.SubcategoryEntity
 import ru.procoins.reborn.domain.model.Dates
 import ru.procoins.reborn.domain.model.Money
@@ -24,7 +23,9 @@ class CsvExporterImpl(
 
     override suspend fun export(): String = withContext(Dispatchers.IO) {
         val transactions = database.transactions().allActive()
-        val categories = database.categories().active().associateBy { it.id }
+        // Счета больше не лежат в categories — имя для колонки «account» берём из accounts.
+        val categoryNames = database.categories().active().associate { it.id to it.name } +
+            database.accounts().active().associate { it.id to it.name }
         val subcategories = database.subcategories().active().associateBy { it.id }
         val rates = Money.completeRates(session.cachedRates())
 
@@ -35,7 +36,7 @@ class CsvExporterImpl(
             out.write(BOM)
             out.write(HEADER)
             transactions.sortedWith(compareBy({ it.data }, { it.time })).forEach { transaction ->
-                out.write(transaction.csvLine(categories, subcategories, rates))
+                out.write(transaction.csvLine(categoryNames, subcategories, rates))
                 out.write("\n")
             }
         }
@@ -43,7 +44,7 @@ class CsvExporterImpl(
     }
 
     private fun TransactionEntity.csvLine(
-        categories: Map<String, CategoryEntity>,
+        categoryNames: Map<String, String>,
         subcategories: Map<String, SubcategoryEntity>,
         rates: Map<String, Double>,
     ): String {
@@ -60,8 +61,8 @@ class CsvExporterImpl(
             "%.2f".format(Locale.ROOT, value),
             currency,
             "%.2f".format(Locale.ROOT, rub),
-            categories[categoryId]?.name.orEmpty().toCsvField(),
-            categories[fromCategoryId]?.name.orEmpty().toCsvField(),
+            categoryNames[categoryId].orEmpty().toCsvField(),
+            categoryNames[fromCategoryId].orEmpty().toCsvField(),
             subcategories[subcategoryId]?.name.orEmpty().toCsvField(),
             description.toCsvField(),
         ).joinToString(";")

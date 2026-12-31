@@ -18,28 +18,33 @@ data class AccountBalance(
 )
 
 /**
- * Тип счёта из серверного `SUBTYPE`. В данных ProCoins встречаются `cash`, `bank_card`,
- * `purse` (общий/банковский счёт), `saving_account` и `credit`. Всё остальное, включая
- * пустой `SUBTYPE`, — [Other]: счёт не пропадает с экрана.
+ * Тип счёта из серверного `KIND` (`tb_account`). Старые значения `SUBTYPE` тоже
+ * понимаются: `bank_card`, `purse`, `saving_account` встречаются у перенесённых счетов.
+ * Всё остальное, включая пустой вид, — [Other]: счёт не пропадает с экрана.
  *
- * Тип — это данные; то, какие типы показывать одной раскрывашкой, задаёт [AccountGroupKind].
+ * [code] — значение, которое пишется и читается в `KIND`. Тип — это данные; то, какие типы
+ * показывать одной раскрывашкой, задаёт [AccountGroupKind].
  */
-enum class AccountType {
-    Cash,
-    BankCard,
-    BankAccount,
-    Saving,
-    Credit,
-    Other,
+enum class AccountType(val code: String) {
+    Cash("cash"),
+    BankCard("card"),
+    BankAccount("bank"),
+    Broker("broker"),
+    Saving("saving"),
+    Credit("credit"),
+    Asset("asset"),
+    Other("other"),
     ;
 
     companion object {
-        fun of(subtype: String): AccountType = when (subtype.trim().lowercase()) {
+        fun of(kind: String): AccountType = when (kind.trim().lowercase()) {
             "cash" -> Cash
-            "bank_card" -> BankCard
-            "purse" -> BankAccount
-            "saving_account" -> Saving
+            "card", "bank_card" -> BankCard
+            "bank", "purse" -> BankAccount
+            "broker" -> Broker
+            "saving", "saving_account" -> Saving
             "credit" -> Credit
+            "asset" -> Asset
             else -> Other
         }
     }
@@ -64,7 +69,7 @@ enum class AccountGroupKind {
             AccountType.Cash, AccountType.BankCard, AccountType.BankAccount -> CardsAndAccounts
             AccountType.Saving -> Saving
             AccountType.Credit -> Credit
-            AccountType.Other -> Other
+            AccountType.Broker, AccountType.Asset, AccountType.Other -> Other
         }
     }
 }
@@ -118,8 +123,9 @@ data class BudgetAlert(
 )
 
 /**
- * Месячный обзор бюджета — готовые числа для экрана «Бюджет»: итоги месяца, топ-3 лимитов
- * и тревоги. «На день» — остаток, распределённый на дни до конца месяца (включая сегодня).
+ * Месячный обзор бюджета — готовые числа для экрана «Бюджет»: итоги месяца, лимиты с
+ * выполнением свыше 75% и тревоги. «На день» — остаток, распределённый на дни до конца месяца
+ * (включая сегодня).
  */
 data class BudgetMonthOverview(
     val month: MonthKey,

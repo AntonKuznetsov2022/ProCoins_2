@@ -12,7 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /**
- * M3-схема ProCoins «Пульс» из material-color-utilities 0.2.6 (офлайн-генерация).
+ * M3-схема GoPinkMoney «Пульс» из material-color-utilities 0.2.6 (офлайн-генерация).
  * Дата генерации: 2026-12-17.
  *
  * Входы:

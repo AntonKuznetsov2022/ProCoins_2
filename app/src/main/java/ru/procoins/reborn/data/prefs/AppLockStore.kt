@@ -17,10 +17,19 @@ import ru.procoins.reborn.domain.model.AppLockSettings
 import ru.procoins.reborn.domain.model.PinHasher
 import ru.procoins.reborn.domain.repository.AppLockRepository
 
-private val Context.appLockDataStore by preferencesDataStore(name = "procoins_app_lock")
+private const val DATASTORE_NAME = "gopinkmoney_app_lock"
+private const val LEGACY_DATASTORE_NAME = "procoins_app_lock"
+
+private val Context.appLockDataStore by preferencesDataStore(name = DATASTORE_NAME)
+
+/** Сначала переносит файл замка со старого имени, затем открывает DataStore. */
+private fun appLockStoreData(context: Context): DataStore<Preferences> {
+    migrateLegacyDataStore(context.dataStoreDirectory, LEGACY_DATASTORE_NAME, DATASTORE_NAME)
+    return context.appLockDataStore
+}
 
 /**
- * Замок живёт в отдельном DataStore, а не в `procoins_session`: выход из аккаунта чистит сессию,
+ * Замок живёт в отдельном DataStore, а не в `gopinkmoney_session`: выход из аккаунта чистит сессию,
  * а код — только явным отключением (или сбросом «Забыли код?»).
  * Открытый код не хранится: только PBKDF2-хеш и соль.
  */
@@ -28,7 +37,7 @@ class AppLockStore internal constructor(
     private val dataStore: DataStore<Preferences>,
 ) : AppLockRepository {
 
-    constructor(context: Context) : this(context.appLockDataStore)
+    constructor(context: Context) : this(appLockStoreData(context))
 
     private object Keys {
         val ENABLED = booleanPreferencesKey("lock_enabled")

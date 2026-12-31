@@ -1,11 +1,15 @@
 package ru.procoins.reborn.domain.usecase
 
+import ru.procoins.reborn.domain.model.ApiResult
+import ru.procoins.reborn.domain.model.AppError
 import ru.procoins.reborn.domain.model.Budget
 import ru.procoins.reborn.domain.model.BudgetLine
 import ru.procoins.reborn.domain.model.Category
+import ru.procoins.reborn.domain.model.CategoryKind
 import ru.procoins.reborn.domain.model.LedgerMath
 import ru.procoins.reborn.domain.model.Transaction
 import ru.procoins.reborn.domain.model.TransactionKind
+import ru.procoins.reborn.domain.repository.CategorySyncRepository
 
 /**
  * Предзаполнение формы операции из жеста быстрого ввода. Слоты совпадают со слотами
@@ -22,7 +26,7 @@ data class QuickAddPrefill(
 
 /**
  * Пара «источник → цель» из жеста быстрого ввода превращается в вид операции и предзаполнение
- * формы — механика CoinKeeper в токенах ProCoins:
+ * формы — механика CoinKeeper в токенах GoPinkMoney:
  *
  * - счёт → категория расхода = расход;
  * - счёт → счёт = перевод (тот же счёт — не операция);
@@ -102,6 +106,37 @@ class BuildQuickAddIncomesUseCase {
  * остаётся целью жеста — без заливки кольца и процента, но с общим обрамлением (`plan = 0`).
  * Порядок `POSITION`, затем имя — как в оригинале; неактивные категории на доску не попадают.
  */
+/** Итог создания статьи: имя обязательно, вид — только расход или доход. */
+sealed interface CategoryCreateResult {
+    data object Saved : CategoryCreateResult
+    data object InvalidName : CategoryCreateResult
+    data object InvalidKind : CategoryCreateResult
+    data class Failed(val error: AppError) : CategoryCreateResult
+}
+
+/**
+ * Создание статьи из экрана добавления: строка сразу ложится в локальную categories и
+ * уходит на сервер (`POST tb_category`) при синхронизации — доска видит статью без сети.
+ */
+class CreateCategoryUseCase(private val categories: CategorySyncRepository) {
+
+    suspend operator fun invoke(
+        kind: CategoryKind,
+        name: String,
+        iconId: String,
+    ): CategoryCreateResult {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return CategoryCreateResult.InvalidName
+        if (kind != CategoryKind.Expense && kind != CategoryKind.Income) {
+            return CategoryCreateResult.InvalidKind
+        }
+        return when (val result = categories.create(kind, cleanName, iconId.trim())) {
+            is ApiResult.Ok -> CategoryCreateResult.Saved
+            is ApiResult.Failure -> CategoryCreateResult.Failed(result.error)
+        }
+    }
+}
+
 class BuildQuickAddCellsUseCase(private val buildBudgets: BuildBudgetsUseCase) {
 
     operator fun invoke(

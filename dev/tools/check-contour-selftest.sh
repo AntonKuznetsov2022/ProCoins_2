@@ -121,6 +121,14 @@ has "$tmp/out" "0 outside contour: dev/tools/placebo.txt" "nothing to run: no co
 lacks "$tmp/out" "command: "
 commit
 
+# 6b. Правка механики проверок -> checkRules (он тянет все самотесты).
+mkdir -p "$repo/dev/checks"
+echo '// rules' > "$repo/dev/checks/root-checks.gradle.kts"
+run_sh base --dry-run; ok_rc 0; save checks; parity checks
+has "$tmp/out" "1 checkRules: dev/checks/root-checks.gradle.kts" "chosen contour: 1 checkRules"
+lacks "$tmp/out" "0 outside contour:"
+commit
+
 # 7. Незакоммиченный новый файл виден (git ls-files --others).
 echo 'class NewWidget' > "$repo/$pkg/ui/screens/budget/NewWidget.kt"
 run_sh base --dry-run; ok_rc 0; save untracked; parity untracked

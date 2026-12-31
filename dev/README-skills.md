@@ -1,4 +1,4 @@
-# Скилы ProCoins 2 — дизайн, прототип и процесс
+# Скилы GoPinkMoney — дизайн, прототип и процесс
 
 В каталоге `skills/` живёт всё «дизайнерское»: каноны M3, проектная дизайн-система, кликабельный
 HTML-прототип и процесс. Всё это вне `app/` — в APK не
@@ -11,7 +11,9 @@ HTML-прототип и процесс. Всё это вне `app/` — в APK 
 
 | Задача | Что читать / запускать |
 |---|---|
-| Новый экран или блок | `skills/design-workflow/SKILL.md` → `skills/m3-mobile-design/SKILL.md` → `skills/procoins-design-system/SKILL.md` |
+| Новый функционал в приложении | `skills/procoins-architecture/SKILL.md` — сначала переиспользование готовых блоков, потом шаблон экрана |
+| Аудит качества кода | `skills/procoins-quality-report/SKILL.md` — `./gradlew qualityReport` и пересказ отчёта по §16 |
+| Новый экран или блок (дизайн) | `skills/design-workflow/SKILL.md` → `skills/m3-mobile-design/SKILL.md` → `skills/procoins-design-system/SKILL.md` |
 | Показать / поправить макет | `skills/procoins-html-mockup/prototype/index.html` + `skills/procoins-html-mockup/SKILL.md` |
 | Рендер @Preview и ревью | `compose-preview`, `compose-design-review` (глобальные, `~/.agents/skills/`) |
 | Что болит и что дальше | `docs/m3-audit-2026-12-17.md` (текущее состояние, девиации, бэклог) |
@@ -29,6 +31,12 @@ HTML-прототип и процесс. Всё это вне `app/` — в APK 
 - `procoins-design-system/` — проектная дизайн-система по коду: токены, `AppType`,
   геометрия, каркас и плавающий тулбар, компоненты `ui/components`, реестр осознанных
   девиаций D1′/D2/D3′/D4–D11, гейты. Спецификация вынесена из `AGENTS.md` §5–§6.
+- `procoins-architecture/` — архитектура нового функционала: карта переиспользования
+  готовых блоков и use case'ов, канонический MVI-шаблон экрана (ViewModel, `*Content`,
+  `AppScreenScaffold`, `CollectUiEffects`, `AppRoutes` + `DETAIL_ROUTES`) и скелеты
+  JVM/Compose-тестов; живой образец — `Settings`. Детали — `SKILL.md` + `references/`.
+- `procoins-quality-report/` — аудит качества одной командой: `qualityReport` пишет
+  `build/reports/quality/report.md`, агент пересказывает его без своих находок.
 - `procoins-html-mockup/` — кликабельный прототип 1:1: `prototype/` (index.html,
   styles.css, app.js, icons-data.js, fonts/, assets/, preview.png, README) + скрипты
   снятия превью.
@@ -60,7 +68,7 @@ HTML-прототип и процесс. Всё это вне `app/` — в APK 
 
     dev/tools/quick-check.sh
     ./gradlew :app:testDebugUnitTest :app:checkCoverage checkRules :app:lintDebug
-    compose-render check a11y --fail-on errors
+    compose-preview check a11y --fail-on warnings   # как в CI; compose-render есть не в каждой версии CLI
     node dev/skills/procoins-html-mockup/scripts/capture-preview.js --out /tmp/shots
     python3 dev/skills/procoins-html-mockup/scripts/make-preview-montage.py --shots /tmp/shots
 

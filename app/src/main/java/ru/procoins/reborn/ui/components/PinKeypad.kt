@@ -1,13 +1,16 @@
 package ru.procoins.reborn.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -24,13 +27,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +45,10 @@ import ru.procoins.reborn.ui.theme.appColors
 /**
  * Точки ввода кода: общие для экрана блокировки и экрана создания кода.
  * Компонент не знает про домен — ему передают только «сколько заполнено».
+ *
+ * `rejected` — код неверный: заполненные точки вспыхивают цветом ошибки, затем плавно
+ * гаснут до пустого формата ввода. Сколько держать и гасить, задаёт [REJECT_ANIMATION_MILLIS]:
+ * столько же ввод заблокирован в `AppLockViewModel`.
  */
 @Composable
 fun PinDots(
@@ -49,7 +56,27 @@ fun PinDots(
     total: Int,
     modifier: Modifier = Modifier,
     tag: String = "lock_pin_dots",
+    rejected: Boolean = false,
 ) {
+    val fillColor by animateColorAsState(
+        targetValue = if (rejected) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        animationSpec = tween(DOT_COLOR_MILLIS),
+        label = "pin_dot_color",
+    )
+    val fillAlpha = remember { Animatable(1f) }
+    LaunchedEffect(rejected) {
+        if (rejected) {
+            fillAlpha.snapTo(1f)
+            delay(REJECT_HOLD_MILLIS.toLong())
+            fillAlpha.animateTo(0f, tween(REJECT_FADE_MILLIS))
+        } else {
+            fillAlpha.snapTo(1f)
+        }
+    }
     Row(
         modifier = modifier.testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_md)),
@@ -57,51 +84,63 @@ fun PinDots(
     ) {
         repeat(total) { index ->
             Box(
-                Modifier
+                modifier = Modifier
                     .size(dimensionResource(R.dimen.lock_dot_size))
                     .clip(CircleShape)
-                    .background(
-                        if (index < filled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        }
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                if (index < filled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(fillColor)
+                            .alpha(if (rejected) fillAlpha.value else 1f),
                     )
-            )
+                }
+            }
         }
     }
 }
 
 /**
- * Вход разрешён (код или отпечаток): четыре зелёные точки сходятся в одну, и на её месте
- * появляется индикатор загрузки. Подписи нет — состояние читается по движению.
+ * Вход разрешён (код или отпечаток): точки появляются цветом ввода с всплеском,
+ * перекрашиваются в success, сходятся в одну, точка сворачивается, и на её месте появляется
+ * индикатор загрузки. Подписи нет — состояние читается по движению. Таймлайн совпадает
+ * с [UNLOCK_ANIMATION_MILLIS].
  */
 @Composable
 fun UnlockProgress(total: Int, modifier: Modifier = Modifier) {
     val dotSize = dimensionResource(R.dimen.lock_dot_size)
     val gap = dimensionResource(R.dimen.space_md)
     val span = dotSize * total.toFloat() + gap * (total - 1).toFloat()
-    val merge = animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = tween(
-            durationMillis = MERGE_MILLIS,
-            delayMillis = HOLD_MILLIS,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "pin_merge",
-    )
-    var loading by remember { mutableStateOf(false) }
+    val dotScale = remember { Animatable(FILL_START_SCALE) }
+    val successTint = remember { Animatable(0f) }
+    val merge = remember { Animatable(0f) }
+    val collapse = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay((HOLD_MILLIS + MERGE_MILLIS).toLong())
-        loading = true
+        dotScale.animateTo(
+            targetValue = 1f,
+            animationSpec = keyframes {
+                durationMillis = FILL_MILLIS
+                FILL_START_SCALE at 0
+                FILL_OVERSHOOT_SCALE at FILL_OVERSHOOT_MILLIS
+                1f at FILL_MILLIS
+            },
+        )
+        successTint.animateTo(1f, tween(TINT_MILLIS))
+        delay(HOLD_MILLIS.toLong())
+        merge.animateTo(1f, tween(MERGE_MILLIS, easing = FastOutSlowInEasing))
+        delay(SINGLE_HOLD_MILLIS.toLong())
+        collapse.animateTo(1f, tween(COLLAPSE_MILLIS))
+        delay(SPINNER_HOLD_MILLIS.toLong())
     }
-    // Затухание точек и проявление спиннера — две независимые альфы в одном центрированном боксе:
-    // так размеры состояний не влияют на раскладку и индикатор не съезжает в угол.
-    val loadingAlpha = animateFloatAsState(
-        targetValue = if (loading) 1f else 0f,
-        animationSpec = tween(FADE_MILLIS),
-        label = "pin_loading",
+    val dotColor = lerp(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.appColors.success,
+        successTint.value,
     )
+    val dotVisibility = 1f - collapse.value
     Box(
         modifier = modifier
             .width(span)
@@ -111,40 +150,68 @@ fun UnlockProgress(total: Int, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .width(span)
-                .height(dotSize)
-                .alpha(1f - loadingAlpha.value),
+                .height(dotSize),
             contentAlignment = Alignment.Center,
         ) {
             repeat(total) { index ->
                 val shift = (dotSize + gap) *
                     (index - (total - 1) / 2f) * (1f - merge.value)
                 Box(
-                    Modifier
+                    modifier = Modifier
                         .offset(x = shift)
                         .size(dotSize)
+                        .graphicsLayer {
+                            scaleX = dotScale.value * dotVisibility
+                            scaleY = dotScale.value * dotVisibility
+                            alpha = dotVisibility
+                        }
                         .clip(CircleShape)
-                        .background(MaterialTheme.appColors.success)
+                        .background(dotColor),
                 )
             }
         }
         CircularProgressIndicator(
             modifier = Modifier
-                .alpha(loadingAlpha.value)
-                .size(dimensionResource(R.dimen.progress_indicator_size)),
+                .size(dimensionResource(R.dimen.progress_indicator_size))
+                .graphicsLayer {
+                    alpha = collapse.value
+                    scaleX = SPINNER_START_SCALE + (1f - SPINNER_START_SCALE) * collapse.value
+                    scaleY = SPINNER_START_SCALE + (1f - SPINNER_START_SCALE) * collapse.value
+                },
             strokeWidth = dimensionResource(R.dimen.progress_stroke_width),
         )
     }
 }
 
-private const val HOLD_MILLIS = 200
-private const val MERGE_MILLIS = 450
-private const val FADE_MILLIS = 160
+private const val FILL_MILLIS = 200
+private const val FILL_OVERSHOOT_MILLIS = 120
+private const val FILL_START_SCALE = 0.3f
+private const val FILL_OVERSHOOT_SCALE = 1.15f
+private const val TINT_MILLIS = 160
+private const val HOLD_MILLIS = 120
+private const val MERGE_MILLIS = 320
+private const val SINGLE_HOLD_MILLIS = 80
+private const val COLLAPSE_MILLIS = 180
+private const val SPINNER_HOLD_MILLIS = 200
+private const val SPINNER_START_SCALE = 0.4f
+private const val DOT_COLOR_MILLIS = 120
+
+private const val REJECT_HOLD_MILLIS = 400
+private const val REJECT_FADE_MILLIS = 180
 
 /**
- * Полная длительность входа: пока замок не даст экран раньше, анимация (точки → одна → спиннер)
- * обрывалась бы на середине при быстрых локальных данных.
+ * Полная длительность входа: пока замок не даст экран раньше, анимация (всплеск → success →
+ * слияние → спиннер) обрывалась бы на середине при быстрых локальных данных.
  */
-const val UNLOCK_ANIMATION_MILLIS = HOLD_MILLIS + MERGE_MILLIS + FADE_MILLIS
+const val UNLOCK_ANIMATION_MILLIS =
+    FILL_MILLIS + TINT_MILLIS + HOLD_MILLIS + MERGE_MILLIS + SINGLE_HOLD_MILLIS +
+        COLLAPSE_MILLIS + SPINNER_HOLD_MILLIS
+
+/**
+ * Длительность показа неверного кода: точки подсвечиваются error и плавно сбрасываются
+ * в пустой формат ввода. Ввод заблокирован всё это время.
+ */
+const val REJECT_ANIMATION_MILLIS = REJECT_HOLD_MILLIS + REJECT_FADE_MILLIS
 
 /**
  * Цифровая клавиатура 1–9, 0 и «стереть». `leftSlot` занимает место слева от нуля:

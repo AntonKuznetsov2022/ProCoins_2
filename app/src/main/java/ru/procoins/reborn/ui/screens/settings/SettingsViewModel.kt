@@ -23,15 +23,14 @@ import ru.procoins.reborn.domain.usecase.DisableAppLockUseCase
 import ru.procoins.reborn.domain.usecase.ExportCsvUseCase
 import ru.procoins.reborn.domain.usecase.LogoutUseCase
 import ru.procoins.reborn.domain.usecase.ObserveAppLockUseCase
-import ru.procoins.reborn.domain.usecase.ObserveAutoSyncUseCase
 import ru.procoins.reborn.domain.usecase.ObserveEmailUseCase
 import ru.procoins.reborn.domain.usecase.ObserveLastSyncUseCase
 import ru.procoins.reborn.domain.usecase.ObserveReceiptQuotaUseCase
 import ru.procoins.reborn.domain.usecase.ObserveThemeModeUseCase
-import ru.procoins.reborn.domain.usecase.SetAutoSyncUseCase
+import ru.procoins.reborn.domain.usecase.RefreshReceiptQuotaUseCase
 import ru.procoins.reborn.domain.usecase.SetBiometricUseCase
 import ru.procoins.reborn.domain.usecase.SetThemeModeUseCase
-import ru.procoins.reborn.domain.usecase.SynchronizeUseCase
+import ru.procoins.reborn.domain.usecase.SyncAllUseCase
 import ru.procoins.reborn.ui.components.MessageEffect
 import ru.procoins.reborn.ui.components.UiEffect
 import ru.procoins.reborn.ui.model.UiText
@@ -46,7 +45,6 @@ sealed interface SettingsUiState {
 
     data class Content(
         val email: String,
-        val autoSync: Boolean,
         val lastSyncAt: Long?,
         val localOperations: Int,
         val busy: Boolean,
@@ -60,7 +58,6 @@ sealed interface SettingsUiState {
 
 sealed interface SettingsUiEvent {
     data object Retry : SettingsUiEvent
-    data class AutoSyncChanged(val enabled: Boolean) : SettingsUiEvent
     data object SyncNow : SettingsUiEvent
     data object ExportCsv : SettingsUiEvent
     data object Logout : SettingsUiEvent
@@ -76,17 +73,16 @@ sealed interface SettingsUiEffect : UiEffect {
 
 class SettingsViewModel(
     private val observeEmail: ObserveEmailUseCase,
-    private val observeAutoSync: ObserveAutoSyncUseCase,
     private val observeLastSync: ObserveLastSyncUseCase,
     private val countTransactions: CountTransactionsUseCase,
-    private val synchronize: SynchronizeUseCase,
+    private val synchronize: SyncAllUseCase,
     private val exportCsv: ExportCsvUseCase,
     private val logoutUseCase: LogoutUseCase,
-    private val setAutoSyncUseCase: SetAutoSyncUseCase,
     private val observeAppLock: ObserveAppLockUseCase,
     private val disableAppLock: DisableAppLockUseCase,
     private val setBiometric: SetBiometricUseCase,
     private val observeReceiptQuota: ObserveReceiptQuotaUseCase,
+    private val refreshReceiptQuota: RefreshReceiptQuotaUseCase,
     private val observeThemeMode: ObserveThemeModeUseCase,
     private val setThemeMode: SetThemeModeUseCase,
     /** Доступность сканера: binder-вызов уходит на фоновый диспетчер внутри use case. */
@@ -122,9 +118,10 @@ class SettingsViewModel(
         loadJob = viewModelScope.launch {
             try {
                 localOperations = countTransactions()
+                // Квоту берём отдельным запросом; экран сразу показывает кэш, затем обновляется.
+                launch { refreshReceiptQuota() }
                 combine(
                     observeEmail(),
-                    observeAutoSync(),
                     observeLastSync(),
                     observeAppLock(),
                     // combine типизирован до 5 потоков: остальные сводим в тройку заранее.
@@ -133,10 +130,9 @@ class SettingsViewModel(
                         observeThemeMode(),
                         biometricAvailable,
                     ) { quota, theme, available -> Triple(quota, theme, available) },
-                ) { email, autoSync, lastSync, lock, extra ->
+                ) { email, lastSync, lock, extra ->
                     SettingsInput(
                         email = email,
-                        autoSync = autoSync,
                         lastSyncAt = lastSync,
                         appLockEnabled = lock.hasPin,
                         biometricEnabled = lock.biometricEnabled,
@@ -147,7 +143,6 @@ class SettingsViewModel(
                 }.collect { input ->
                     _uiState.value = SettingsUiState.Content(
                         email = input.email,
-                        autoSync = input.autoSync,
                         lastSyncAt = input.lastSyncAt,
                         localOperations = localOperations,
                         busy = busy,
@@ -169,7 +164,6 @@ class SettingsViewModel(
     fun handleEvent(event: SettingsUiEvent) {
         when (event) {
             SettingsUiEvent.Retry -> load()
-            is SettingsUiEvent.AutoSyncChanged -> setAutoSync(event.enabled)
             SettingsUiEvent.SyncNow -> syncNow()
             SettingsUiEvent.ExportCsv -> export()
             SettingsUiEvent.Logout -> logout()
@@ -203,10 +197,6 @@ class SettingsViewModel(
                 )
             )
         }
-    }
-
-    private fun setAutoSync(enabled: Boolean) {
-        viewModelScope.launch { setAutoSyncUseCase(enabled) }
     }
 
     private fun syncNow() {
@@ -260,7 +250,6 @@ class SettingsViewModel(
 
     private data class SettingsInput(
         val email: String,
-        val autoSync: Boolean,
         val lastSyncAt: Long?,
         val appLockEnabled: Boolean,
         val biometricEnabled: Boolean,

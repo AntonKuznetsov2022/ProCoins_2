@@ -1,7 +1,7 @@
 #!/bin/sh
 # Дубли-гейт на Linux. Движок — Gradle (scanUiDuplication), таблица сигнатур одна:
-# dev/checks/ui-duplication-signatures.json. PowerShell-копия лежит в .dsh/hooks
-# и читает тот же файл; на этой машине PowerShell нет.
+# dev/checks/ui-duplication-signatures.json. Windows-обёртка над той же задачей —
+# .dsh/hooks/scan-ui-duplication.ps1.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)

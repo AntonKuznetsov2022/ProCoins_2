@@ -24,13 +24,6 @@ import kotlin.math.roundToInt
 
 /** Локализованные подписи дат. ISO-формат остаётся в домене, текст — только здесь. */
 @Composable
-fun monthTitle(month: MonthKey): String {
-    val names = stringArrayResource(R.array.months_full)
-    val name = names.getOrElse(month.month - 1) { month.value }
-    return stringResource(R.string.month_title, name, month.year)
-}
-
-@Composable
 fun monthShort(month: MonthKey): String {
     val names = stringArrayResource(R.array.months_short)
     return names.getOrElse(month.month - 1) { month.value }
@@ -74,12 +67,43 @@ fun parseAmountInput(input: String): Double? = input
     .toBigDecimalOrNull()
     ?.toDouble()
 
-/** Сумма из домена в строку поля ввода: две цифры после запятой, без разрядов и валюты. */
+/**
+ * Сумма из домена в строку поля ввода: не больше двух цифр после запятой, без лишних нулей,
+ * разрядов и валюты. То же отображение, что у [Money.format], поэтому перевод и остальные
+ * виды операции выглядят одинаково.
+ */
 fun formatAmountInput(value: Double): String = value
     .toBigDecimal()
     .setScale(2, RoundingMode.HALF_UP)
+    .stripTrailingZeros()
     .toPlainString()
     .replace('.', ',')
+
+/**
+ * Ввод суммы в поле: только цифры, не больше одной запятой и двух знаков после неё.
+ * Точка с цифровой клавиатуры становится запятой; лишние символы отбрасываются сразу,
+ * поэтому в поле не бывает «12,3,4» или «12,345».
+ */
+fun sanitizeAmountInput(raw: String): String = buildString {
+    var separatorSeen = false
+    var decimals = 0
+    raw.forEach { char ->
+        when {
+            char.isDigit() -> {
+                if (!separatorSeen) {
+                    append(char)
+                } else if (decimals < 2) {
+                    append(char)
+                    decimals++
+                }
+            }
+            (char == ',' || char == '.') && !separatorSeen -> {
+                append(',')
+                separatorSeen = true
+            }
+        }
+    }
+}
 
 /** Сумма со знаком вида операции: доход — `+`, расход — `−`, перевод — без знака. */
 fun signedAmount(

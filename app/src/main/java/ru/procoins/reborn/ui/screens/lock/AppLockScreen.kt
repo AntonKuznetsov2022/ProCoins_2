@@ -137,14 +137,14 @@ fun AppLockContent(
         PinScreenLayout(
             modifier = Modifier.safeDrawingPadding(),
             title = stringResource(R.string.lock_title),
-            subtitle = stringResource(R.string.lock_subtitle),
             entered = content.entered.length,
             total = content.pinLength,
             error = content.error?.resolve(context).orEmpty(),
             onDigit = { onEvent(AppLockUiEvent.Digit(it)) },
             onBackspace = { onEvent(AppLockUiEvent.Backspace) },
-            keypadEnabled = content.cooldownSeconds == 0 && !unlocking,
+            keypadEnabled = content.cooldownSeconds == 0 && !unlocking && !content.rejected,
             unlocking = unlocking,
+            rejected = content.rejected,
             leftSlot = if (content.biometricEnabled && content.biometricAvailable && !unlocking) {
                 {
                     IconButton(
@@ -184,7 +184,6 @@ private fun AppLockContentPreview() {
                 pinLength = 4,
                 entered = "12",
                 error = UiText.Res(R.string.lock_error_wrong, listOf(2)),
-                attemptsLeft = 2,
                 cooldownSeconds = 0,
                 biometricEnabled = true,
                 biometricAvailable = true,
@@ -206,7 +205,6 @@ private fun AppLockContentUnlockingPreview() {
                 pinLength = 4,
                 entered = "",
                 error = null,
-                attemptsLeft = 5,
                 cooldownSeconds = 0,
                 biometricEnabled = true,
                 biometricAvailable = true,

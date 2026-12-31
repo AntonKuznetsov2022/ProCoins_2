@@ -3,7 +3,7 @@
 **Source:** Marathon Karting Manager (Android / Compose / Room / Kotlin)  
 **Purpose:** one file to hand to another Android app so an agent/human can recreate the same “dead / hand-rolled / holes” audit loop.
 
-> **ProCoins 2:** этот контур уже реализован нативно (Gradle) — карта «раздел kit → где живёт» в конце файла.  
+> **GoPinkMoney:** этот контур уже реализован нативно (Gradle) — карта «раздел kit → где живёт» в конце файла.  
 **Language of scanners:** PowerShell (Windows). Messages in `.ps1` must stay **ASCII-only** (Windows PS reads scripts as ANSI).
 
 Three themes are **never mixed in one change-set**:
@@ -24,11 +24,10 @@ Playbooks `.mdc` were not in the transfer pack. The method is the sections of th
 
 ```
 .dsh/hooks/lib/common.ps1                  # shared helpers; three levels below the repo root
-.dsh/hooks/scan-ui-duplication.ps1         # structural copies; the only signature table is the JSON below
+.dsh/hooks/scan-ui-duplication.ps1         # Windows wrapper: gradlew.bat scanUiDuplication
 .dsh/hooks/flag-ui-duplication-on-edit.py  # DSH/Linux: Gradle checkRules -PrulesPath
-.dsh/hooks/flag-ui-duplication-on-edit.ps1 # same gate for Windows (duplication only)
+.dsh/hooks/flag-ui-duplication-on-edit.ps1 # same gate for Windows: gradlew.bat checkRules -PrulesPath
 .dsh/hooks/flag-stop-quick-check.py        # DSH Stop: quick-check before «готово»
-.dsh/hooks/test-scan-ui-duplication.ps1
 .dsh/hooks.json                            # DSH PostToolUse + Stop
 dev/checks/ui-duplication-signatures.json  # the only copy of the duplication regexes
 ```
@@ -313,7 +312,6 @@ When asked to clean unused / hand-rolled code or audit holes:
 .dsh/hooks/flag-ui-duplication-on-edit.py
 .dsh/hooks/flag-ui-duplication-on-edit.ps1
 .dsh/hooks/flag-stop-quick-check.py
-.dsh/hooks/test-scan-ui-duplication.ps1
 dev/checks/ui-duplication-signatures.json
 dev/checks/root-checks.gradle.kts    # checkRules, deadCodeAudit, deadChecks, cpdAudit, scanUiDuplication
 dev/checks/app-checks.gradle.kts     # deadCodeAuditMarker
@@ -324,7 +322,7 @@ This file is the method. The implementations are the files above. There is no `.
 
 ---
 
-## ProCoins 2: карта на существующие механизмы
+## GoPinkMoney: карта на существующие механизмы
 
 Этот файл — метод + опись для переноса в другое приложение. В переданном комплекте были
 только этот манифест и `duplication-kit`. Сканеров `scan-dead-code`, `scan-bloat`,
@@ -332,7 +330,7 @@ This file is the method. The implementations are the files above. There is no `.
 в репозиторий они не копировались. Ниже — чем их роль закрыта здесь. Сигнатуры дублей живут
 в одном файле, скрипты комплекта — в `.dsh/hooks/` (три уровня до корня, как требует `Get-RepoRoot`).
 
-| Раздел kit | Где в ProCoins 2 |
+| Раздел kit | Где в GoPinkMoney |
 |---|---|
 | 1. One-shot recipe | `./gradlew deadCodeAudit deadChecks` + `./gradlew cpdAudit` + `:app:deadCodeAuditMarker -PdeadCodeAudit` |
 | 2. Dead code audit | Gradle-задача `deadCodeAudit` (`dev/checks/root-checks.gradle.kts`): секции UNREFERENCED / TEST-ONLY / PREVIEW-ONLY / TEST-SEAM / DEAD-API / R8 / RES-UNUSED / RES-TEST-ONLY; правила §2 — `dev/AGENTS.md` §9 |

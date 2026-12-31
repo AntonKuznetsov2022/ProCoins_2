@@ -8,7 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.procoins.reborn.domain.FakeLedgerRepository
 import ru.procoins.reborn.domain.Fixtures
+import ru.procoins.reborn.domain.model.AccountDraft
 import ru.procoins.reborn.domain.model.AccountGroupKind
+import ru.procoins.reborn.domain.model.AccountSyncReport
+import ru.procoins.reborn.domain.model.AccountType
+import ru.procoins.reborn.domain.model.ApiResult
+import ru.procoins.reborn.domain.model.AppError
+import ru.procoins.reborn.domain.repository.AccountSyncRepository
 
 class AccountUseCasesTest {
 
@@ -68,10 +74,10 @@ class AccountUseCasesTest {
     }
 
     @Test
-    fun `счета группируются по SUBTYPE и сортируются внутри группы`() {
+    fun `счета группируются по KIND и сортируются внутри группы`() {
         val categories = listOf(
             Fixtures.account("a1", name = "Наличные", value = 100.0, position = 5, subtype = "cash"),
-            Fixtures.account("a2", name = "Карта", subtype = "bank_card", position = 2),
+            Fixtures.account("a2", name = "Карта", subtype = "card", position = 2),
             Fixtures.account("a3", name = "Кошелёк", value = 200.0, position = 1, subtype = "cash"),
         )
 
@@ -86,8 +92,8 @@ class AccountUseCasesTest {
     fun `наличные карты и общие счета сведены в одну группу`() {
         val categories = listOf(
             Fixtures.account("a1", subtype = "cash"),
-            Fixtures.account("a2", subtype = "bank_card"),
-            Fixtures.account("a3", subtype = "purse"),
+            Fixtures.account("a2", subtype = "card"),
+            Fixtures.account("a3", subtype = "bank"),
         )
 
         val groups = buildGroups(buildAccounts(emptyList(), categories, "RUB", Fixtures.rates))
@@ -96,7 +102,7 @@ class AccountUseCasesTest {
     }
 
     @Test
-    fun `неизвестный SUBTYPE не теряет счёт`() {
+    fun `неизвестный KIND не теряет счёт`() {
         val categories = listOf(Fixtures.account("a1", subtype = "1"))
 
         val groups = buildGroups(buildAccounts(emptyList(), categories, "RUB", Fixtures.rates))
@@ -106,14 +112,16 @@ class AccountUseCasesTest {
     }
 
     @Test
-    fun `все известные SUBTYPE получают свою группу в фиксированном порядке`() {
+    fun `все известные KIND получают свою группу в фиксированном порядке`() {
         val categories = listOf(
             Fixtures.account("a1", subtype = "credit", position = 1),
-            Fixtures.account("a2", subtype = "saving_account", position = 2),
-            Fixtures.account("a3", subtype = "purse", position = 3),
-            Fixtures.account("a4", subtype = "bank_card", position = 4),
+            Fixtures.account("a2", subtype = "saving", position = 2),
+            Fixtures.account("a3", subtype = "bank", position = 3),
+            Fixtures.account("a4", subtype = "card", position = 4),
             Fixtures.account("a5", subtype = "cash", position = 5),
             Fixtures.account("a6", subtype = "", position = 6),
+            Fixtures.account("a7", subtype = "broker", position = 7),
+            Fixtures.account("a8", subtype = "asset", position = 8),
         )
 
         val groups = buildGroups(buildAccounts(emptyList(), categories, "RUB", Fixtures.rates))
@@ -128,6 +136,13 @@ class AccountUseCasesTest {
             groups.map { it.kind },
         )
         assertEquals(listOf("a3", "a4", "a5"), groups[0].accounts.map { it.account.id })
+        assertEquals(listOf("a6", "a7", "a8"), groups[3].accounts.map { it.account.id })
+        assertEquals(
+            listOf(
+                "cash", "card", "bank", "broker", "saving", "credit", "asset", "other",
+            ),
+            AccountType.entries.map { it.code },
+        )
     }
 
     @Test
@@ -136,7 +151,7 @@ class AccountUseCasesTest {
             categories = listOf(
                 Fixtures.account("a1", name = "Наличные", subtype = "cash", position = 1),
                 Fixtures.account("a2", name = "Кошелёк", subtype = "cash", position = 2),
-                Fixtures.account("a3", name = "Карта", subtype = "bank_card", position = 3),
+                Fixtures.account("a3", name = "Карта", subtype = "card", position = 3),
             ),
         )
         val move = MoveAccountUseCase(repository)
@@ -158,7 +173,7 @@ class AccountUseCasesTest {
             categories = listOf(
                 Fixtures.account("a1", name = "Наличные", subtype = "cash", position = 1),
                 Fixtures.account("a2", name = "Кошелёк", subtype = "cash", position = 2),
-                Fixtures.account("a3", name = "Подушка", subtype = "saving_account", position = 3),
+                Fixtures.account("a3", name = "Подушка", subtype = "saving", position = 3),
             ),
         )
         val move = MoveAccountUseCase(repository)
@@ -375,26 +390,54 @@ class AccountUseCasesTest {
     }
 
     @Test
-    fun `правка счёта обрезает имя и сохраняет цвет`() = runTest {
+    fun `правка счёта обрезает имя, меняет иконку и отчётность`() = runTest {
         val repository = FakeLedgerRepository(
             categories = listOf(Fixtures.account("a1", name = "Карта")),
         )
         val update = UpdateAccountUseCase(repository)
         val edit = AccountEdit(
             name = "  Основная карта  ",
-            color = "#4ADE80",
-            icon = "b11",
+            kind = AccountType.Saving,
+            iconId = "b11",
             currency = "RUB",
             balance = 0.0,
             includeInBalance = true,
+            showInReport = false,
         )
 
-        assertEquals(AccountUpdateResult.Saved, update("a1", edit, emptyList()))
+        val result = update("a1", edit, emptyList())
+        assertTrue(result is AccountUpdateResult.Saved)
+        val updated = (result as AccountUpdateResult.Saved).account
+        assertEquals("Основная карта", updated?.name)
+        assertEquals("saving", updated?.subtype)
+        assertEquals("b11", updated?.icon)
+        assertFalse(updated?.showInReport ?: true)
 
         val saved = repository.categoriesSnapshot().single()
         assertEquals("Основная карта", saved.name)
-        assertEquals("#4ADE80", saved.color)
+        assertEquals("saving", saved.subtype)
         assertEquals("b11", saved.icon)
+        assertFalse(saved.showInReport)
+    }
+
+    @Test
+    fun `правка счёта меняет тип из KIND`() = runTest {
+        val repository = FakeLedgerRepository(
+            categories = listOf(Fixtures.account("a1", name = "Карта", subtype = "card")),
+        )
+        val update = UpdateAccountUseCase(repository)
+        val edit = AccountEdit(
+            name = "Карта",
+            kind = AccountType.Broker,
+            iconId = "",
+            currency = "RUB",
+            balance = 0.0,
+            includeInBalance = true,
+            showInReport = true,
+        )
+
+        assertTrue(update("a1", edit, emptyList()) is AccountUpdateResult.Saved)
+        assertEquals("broker", repository.categoriesSnapshot().single().subtype)
     }
 
     @Test
@@ -407,18 +450,27 @@ class AccountUseCasesTest {
         val update = UpdateAccountUseCase(repository)
         val edit = AccountEdit(
             name = "Карта",
-            color = "#4ADE80",
-            icon = "b11",
+            kind = AccountType.Cash,
+            iconId = "b11",
             currency = "USD",
             balance = 1500.0,
             includeInBalance = false,
+            showInReport = true,
         )
 
-        assertEquals(AccountUpdateResult.Saved, update("a1", edit, transactions))
+        val result = update("a1", edit, transactions)
+        assertTrue(result is AccountUpdateResult.Saved)
+        val updated = (result as AccountUpdateResult.Saved).account
+        assertEquals(1700.0, updated?.value ?: -1.0, DELTA)
+        assertEquals("USD", updated?.currency)
+        assertEquals("cash", updated?.subtype)
+        assertEquals("b11", updated?.icon)
+        assertEquals("purse_done", updated?.rawType)
 
         val saved = repository.categoriesSnapshot().single()
         assertEquals(1700.0, saved.value, DELTA)
         assertEquals("USD", saved.currency)
+        assertEquals("cash", saved.subtype)
         assertEquals("b11", saved.icon)
         assertEquals("purse_done", saved.rawType)
     }
@@ -449,15 +501,17 @@ class AccountUseCasesTest {
         val update = UpdateAccountUseCase(repository)
         val edit = AccountEdit(
             name = "   ",
-            color = "#4ADE80",
-            icon = "b11",
+            kind = AccountType.Saving,
+            iconId = "b11",
             currency = "RUB",
             balance = 0.0,
             includeInBalance = true,
+            showInReport = true,
         )
 
         assertEquals(AccountUpdateResult.InvalidName, update("a1", edit, emptyList()))
         assertEquals("Карта", repository.categoriesSnapshot().single().name)
+        assertEquals("", repository.categoriesSnapshot().single().subtype)
     }
 
     @Test
@@ -468,11 +522,12 @@ class AccountUseCasesTest {
         val update = UpdateAccountUseCase(repository)
         val edit = AccountEdit(
             name = "Новая карта",
-            color = "#4ADE80",
-            icon = "b11",
+            kind = AccountType.Saving,
+            iconId = "b11",
             currency = "RUB",
             balance = Double.NaN,
             includeInBalance = true,
+            showInReport = true,
         )
 
         assertEquals(AccountUpdateResult.InvalidBalance, update("a1", edit, emptyList()))
@@ -488,14 +543,88 @@ class AccountUseCasesTest {
         val update = UpdateAccountUseCase(repository)
         val edit = AccountEdit(
             name = "Новая карта",
-            color = "#4ADE80",
-            icon = "b11",
+            kind = AccountType.Saving,
+            iconId = "b11",
             currency = "RUB",
             balance = 0.0,
             includeInBalance = true,
+            showInReport = true,
         )
 
         assertTrue(update("a1", edit, emptyList()) is AccountUpdateResult.Failed)
+    }
+
+    @Test
+    fun `создание счёта передаёт нормализованные поля в репозиторий`() = runTest {
+        val repository = FakeAccountSyncRepository()
+        val create = CreateAccountUseCase(repository)
+        val draft = AccountDraft(
+            name = "  Основная карта  ",
+            kind = AccountType.BankCard,
+            iconId = "wallet",
+            currency = " rub ",
+            balance = 1_500.0,
+            includeInBalance = true,
+            showInReport = false,
+        )
+
+        assertTrue(create(draft) is AccountUpdateResult.Saved)
+        val sent = repository.created.single()
+        assertEquals("Основная карта", sent.name)
+        assertEquals("RUB", sent.currency)
+        assertEquals(AccountType.BankCard, sent.kind)
+        assertEquals("wallet", sent.iconId)
+        assertFalse(sent.showInReport)
+    }
+
+    @Test
+    fun `создание счёта проверяет имя, баланс и валюту до сервера`() = runTest {
+        val repository = FakeAccountSyncRepository()
+        val create = CreateAccountUseCase(repository)
+        val base = AccountDraft(
+            name = "Карта",
+            kind = AccountType.BankCard,
+            iconId = "wallet",
+            currency = "RUB",
+            balance = 0.0,
+            includeInBalance = true,
+            showInReport = true,
+        )
+
+        assertEquals(AccountUpdateResult.InvalidName, create(base.copy(name = "  ")))
+        assertEquals(AccountUpdateResult.InvalidBalance, create(base.copy(balance = Double.NaN)))
+        assertEquals(AccountUpdateResult.InvalidCurrency, create(base.copy(currency = "")))
+        assertTrue(repository.created.isEmpty())
+    }
+
+    @Test
+    fun `ошибка сервера при создании счёта возвращается как Failed`() = runTest {
+        val repository = FakeAccountSyncRepository()
+        repository.result = ApiResult.Failure(AppError.Network)
+        val create = CreateAccountUseCase(repository)
+        val draft = AccountDraft(
+            name = "Карта",
+            kind = AccountType.BankCard,
+            iconId = "",
+            currency = "RUB",
+            balance = 0.0,
+            includeInBalance = true,
+            showInReport = true,
+        )
+
+        assertEquals(AccountUpdateResult.Failed(AppError.Network), create(draft))
+    }
+
+    private class FakeAccountSyncRepository : AccountSyncRepository {
+        val created = mutableListOf<AccountDraft>()
+        var result: ApiResult<Unit> = ApiResult.Ok(Unit)
+
+        override suspend fun sync(): ApiResult<AccountSyncReport> = ApiResult.Ok(AccountSyncReport())
+
+        override suspend fun create(draft: AccountDraft): ApiResult<Unit> {
+            created += draft
+            return result
+        }
     }
 
     private companion object {

@@ -38,6 +38,53 @@ class TransactionFormUseCasesTest {
     }
 
     @Test
+    fun `форма покупки собирает метки всех её позиций`() = runBlocking {
+        val ledger = FakeLedgerRepository(
+            categories = categories,
+            transactions = listOf(
+                Fixtures.tx(id = "t1", categoryId = "e1", amount = 100.0, idSplit = "g1"),
+                Fixtures.tx(id = "t2", categoryId = "e2", amount = 200.0, idSplit = "g1"),
+            ),
+        )
+        // Метка осталась только на второй позиции — так выглядели покупки, сохранённые
+        // до исправления ID связей меток.
+        ledger.tagIds["t2"] = setOf("tag-a")
+
+        val form = LoadTransactionFormUseCase(ledger)(transactionId = null, splitId = "g1")
+
+        assertEquals(setOf("tag-a"), form.selectedTagIds)
+    }
+
+    @Test
+    fun `форма загружает остатки счетов для шторки выбора`() = runBlocking {
+        val ledger = FakeLedgerRepository(
+            categories = listOf(
+                Fixtures.account("a1", value = 1_000.0),
+                Fixtures.expenseCategory("e1", name = "Продукты"),
+            ),
+            transactions = listOf(
+                Fixtures.tx(id = "t1", accountId = "a1", categoryId = "e1", amount = 100.0),
+            ),
+        )
+
+        val form = LoadTransactionFormUseCase(ledger)(transactionId = null, splitId = null)
+
+        assertEquals(900.0, form.accountBalances.getValue("a1"), 0.001)
+    }
+
+    @Test
+    fun `форма получает счет по умолчанию из настроек`() = runBlocking {
+        val ledger = FakeLedgerRepository(categories = categories)
+
+        val form = LoadTransactionFormUseCase(ledger, loadDefaultAccountId = { "a1" })(
+            transactionId = null,
+            splitId = null,
+        )
+
+        assertEquals("a1", form.defaultAccountId)
+    }
+
+    @Test
     fun `новая форма берёт первый счёт и первую статью расхода`() = runBlocking {
         val ledger = FakeLedgerRepository(categories = categories)
 

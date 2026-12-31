@@ -1,4 +1,4 @@
-# TO-BE: целевой процесс дизайна экранов в ProCoins 2
+# TO-BE: целевой процесс дизайна экранов в GoPinkMoney
 
 Как я вижу процесс после внедрения модуля m3-mobile-design и аудита 17.12.2026.
 
@@ -8,7 +8,7 @@
    переносится в AGENTS.md). Всё вне реестра — ошибка.
 2. Токены — из кода (Theme.kt/dimens/Type), генерируются скриптом, а не копируются.
 3. Прототип живёт в `dev/skills/` отдельно от кода приложения (в APK не входит); в
-   ProCoins_2 код попадает после аппрува и по архитектуре (PROCESS.md v2).
+   GoPinkMoney код попадает после аппрува и по архитектуре (PROCESS.md v2).
 4. Решения подтверждаются рендерами/скриншотами (evidence or nothing).
 5. Доступность — гейт: ATF 0 ERROR, контраст по канону, font scale поддержан.
 
@@ -22,7 +22,7 @@
   его приёмка (mockup-qa — по необходимости).
 - compose-catalog / compose-preview / compose-ui-builder / compose-design-review —
   компоненты, рендеры, дизайн-документы, авторевью (гайдлайны каталога + ATF).
-- procoins-architecture (создать после пилота) — реализация по слоям проекта.
+- procoins-architecture — реализация по слоям проекта: переиспользование блоков и MVI-шаблон экрана.
 - procoins-parity (создать после пилота) — сверка реализации с макетом.
 - design-workflow (`dev/skills/design-workflow/`) — оркестрация (PROCESS.md v2 +
   шаблон задачи Vikunja).
@@ -30,7 +30,8 @@
 Скрипты и CI:
 - dev/skills/m3-mobile-design/scripts/make-scheme.mjs — схема из сидов;
   fetch-icons.py — иконки.
-- compose-render: рендер @Preview, check a11y (ATF), профили (--fail-on errors).
+- compose-preview: рендер @Preview, check a11y (ATF), профили (в CI — --fail-on warnings;
+  отдельный бинарь compose-render есть не в каждой версии CLI).
 - GitHub Actions: на PR — рендеры + ATF + golden-скриншоты; на изменение схемы —
   diff tokens.json.
 
@@ -57,7 +58,8 @@
 - Иконки: навигация — Material Symbols Outlined, остальные — Material Icons (D11); размеры 18/20/24; contentDescription.
 - Состояния: loading/empty(с действием)/error(с выходом)/disabled.
 - Движение: 100–500 мс, роли easing; вкладки — по D9.
-- a11y: ATF 0 ERROR; font scale 1.0–2.0 не ломает; семантика экранного читателя.
+- a11y: ATF 0 WARNING (как в CI); fontScale принудительно 1f — девиация D8, решение
+  владельца: вёрстка проверяется на токене, а не на масштабе; семантика экранного читателя.
 - Доказательства: скрины всех состояний и обеих тем в задаче Vikunja.
 
 ## 5. Definition of Done экрана
@@ -73,7 +75,7 @@ golden-скриншот добавлен/обновлён.
 2. Содержимое «Счетов» и действия пустых состояний «Бюджета» — отдельными задачами.
 3. D8 (font scale) остаётся решением владельца; easing/fade-through — по запасу кадра.
 4. Пилот: один экран по конвейеру 0–8 (макет → аппрув → реализация → parity) —
-   по итогам написать procoins-architecture и procoins-parity.
+   procoins-architecture написан, остался procoins-parity.
 5. Масштаб: Showkase-каталог компонентов проекта, M3 Expressive поэтапно,
    динамический цвет как опция.
 

@@ -31,7 +31,7 @@ scripts/make-scheme.mjs (совпадает с полями ColorScheme Compose)
     node scripts/make-scheme.mjs --primary '#6750A4' --secondary '#625B71' \
          --tertiary '#7D5260' --neutral '#FFFFFF' --variant tonalSpot \
          --contrast 0 --palette web --out ./myapp
-    # Учебный вызов, не схема ProCoins. Режим web фиксирует хрому primary = 36
+    # Учебный вызов, не схема GoPinkMoney. Режим web фиксирует хрому primary = 36
     # и палитру «Пульс» не строит. Готовые роли — ui/theme/Theme.kt.
     # Прежние teal-сиды #005C55 / #005F29 / #FCFCFF тоже больше не совпадают с темой.
 
@@ -71,7 +71,7 @@ scripts/make-scheme.mjs (совпадает с полями ColorScheme Compose)
 
 Правила:
 - Экран строим на ограниченном наборе: 1 display + 1–2 headline + 1 title +
-  bodyMedium/bodyLarge + label. Обычно достаточно 4–6 слотов (в ProCoins — 6/8).
+  bodyMedium/bodyLarge + label. Обычно достаточно 4–6 слотов (в GoPinkMoney — 6/8).
 - Основной текст ≥ 16 sp (bodyLarge) или 14 с оговоркой; подписи не меньше 11–12.
 - Вес: Regular 400 / Medium 500 / Bold 700; иерархия — размером, весом и цветом
   (onSurface vs onSurfaceVariant), не капсом для основного текста.

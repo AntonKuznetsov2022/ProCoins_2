@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import ru.procoins.reborn.domain.model.Budget
 import ru.procoins.reborn.domain.model.Category
 import ru.procoins.reborn.domain.model.AppLockSettings
+import ru.procoins.reborn.domain.model.IconScope
+import ru.procoins.reborn.domain.model.IconStyle
+import ru.procoins.reborn.domain.model.LedgerIcon
 import ru.procoins.reborn.domain.model.MonthKey
 import ru.procoins.reborn.domain.model.PinHasher
 import ru.procoins.reborn.domain.model.Subcategory
@@ -12,6 +15,7 @@ import ru.procoins.reborn.domain.model.Tag
 import ru.procoins.reborn.domain.model.Transaction
 import ru.procoins.reborn.domain.repository.AppLockRepository
 import ru.procoins.reborn.domain.repository.LedgerRepository
+import java.util.Base64
 
 /** Общие данные тестов: валюты, курсы и короткие фабрики сущностей. */
 object Fixtures {
@@ -20,6 +24,28 @@ object Fixtures {
     const val USD = "USD"
 
     val rates: Map<String, Double> = mapOf("RUB" to 1.0, "USD" to 90.0)
+
+    fun icon(
+        id: String,
+        code: String = id,
+        iconName: String = "CreditCard",
+        style: IconStyle = IconStyle.Outlined,
+        labelRu: String = id,
+        scopes: Set<IconScope> = setOf(IconScope.Account),
+        logo: String? = null,
+        position: Int = 0,
+        active: Boolean = true,
+    ) = LedgerIcon(
+        id = id,
+        code = code,
+        iconName = iconName,
+        style = style,
+        labelRu = labelRu,
+        scopes = scopes,
+        logo = logo,
+        position = position,
+        active = active,
+    )
 
     fun account(
         id: String,
@@ -123,6 +149,15 @@ object Fixtures {
         child = child,
         idSplit = idSplit,
     )
+
+    /** JWT с нужным `exp` (секунды) для тестов PocketBase-сессии. */
+    fun jwt(expiresAtSeconds: Long, userId: String = "u1"): String {
+        val header = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".toByteArray())
+        val payload = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"id\":\"$userId\",\"exp\":$expiresAtSeconds}".toByteArray())
+        return "$header.$payload.signature"
+    }
 }
 
 /** In-memory реализация репозитория без Room: проверяет сценарии use case. */
@@ -132,9 +167,11 @@ class FakeLedgerRepository(
     budgets: List<Budget> = emptyList(),
     subcategories: List<Subcategory> = emptyList(),
     tags: List<Tag> = emptyList(),
+    icons: List<LedgerIcon> = emptyList(),
 ) : LedgerRepository {
 
     private val categoryFlow = MutableStateFlow(categories)
+    private val iconList = icons
     private val transactionFlow = MutableStateFlow(transactions)
     private val subcategoryFlow = MutableStateFlow(subcategories)
 
@@ -166,6 +203,8 @@ class FakeLedgerRepository(
 
     override suspend fun categoriesSnapshot(): List<Category> = categoryFlow.value
 
+    override suspend fun iconsSnapshot(): List<LedgerIcon> = iconList
+
     override suspend fun updateAccountPositions(positions: Map<String, Int>) {
         categoryFlow.value = categoryFlow.value.map { category ->
             positions[category.id]?.let { category.copy(position = it) } ?: category
@@ -175,22 +214,24 @@ class FakeLedgerRepository(
     override suspend fun updateAccount(
         id: String,
         name: String,
-        color: String,
-        icon: String,
+        kind: String,
+        iconId: String,
         currency: String,
-        value: Double,
-        rawType: String,
+        openingBalanceMinor: Long,
+        includeInBalance: Boolean,
+        showInReport: Boolean,
     ) {
         if (updateAccountFails) error("db is locked")
         categoryFlow.value = categoryFlow.value.map { category ->
             if (category.id == id) {
                 category.copy(
                     name = name,
-                    color = color,
-                    icon = icon,
+                    subtype = kind,
+                    icon = iconId,
                     currency = currency,
-                    value = value,
-                    rawType = rawType,
+                    value = openingBalanceMinor / 100.0,
+                    rawType = if (includeInBalance) "purse" else "purse_done",
+                    showInReport = showInReport,
                 )
             } else {
                 category

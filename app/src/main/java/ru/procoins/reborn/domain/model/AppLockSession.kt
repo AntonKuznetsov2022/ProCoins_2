@@ -24,7 +24,24 @@ class AppLockSession(
     private val _unlocked = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
 
+    /**
+     * После входа по email и паролю корень предлагает заново задать код. Флаг живёт в памяти
+     * процесса: экран настройки показывается, пока пользователь не задаст код или не пропустит.
+     */
+    private val _setupRequested = MutableStateFlow(false)
+    val setupRequested: StateFlow<Boolean> = _setupRequested.asStateFlow()
+
     private var backgroundedAt: TimeMark? = null
+
+    /** Вход по логину и паролю прошёл — показать создание кода. */
+    fun requestSetup() {
+        _setupRequested.value = true
+    }
+
+    /** Настройка кода закончена или пропущена — больше не показывать экран после этого входа. */
+    fun finishSetup() {
+        _setupRequested.value = false
+    }
 
     fun unlock() {
         backgroundedAt = null

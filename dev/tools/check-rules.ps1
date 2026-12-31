@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Checks the mechanical project rules of ProCoins 2 (AGENTS.md sections 5-9).
+    Checks the mechanical project rules of GoPinkMoney (AGENTS.md sections 5-9).
 
 .DESCRIPTION
     Thin Windows wrapper: the rules themselves live once in the Gradle task `checkRules`

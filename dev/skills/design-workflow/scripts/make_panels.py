@@ -188,7 +188,7 @@ def panel1():
     d.rounded_rectangle((60, 172, 92, 204), 9, fill=C["purple"])
     d.text((76, 187), "V", font=font("bold", 20), fill=C["white"], anchor="mm")
     d.text((104, 174), "Vikunja", font=font("medium", 17), fill=C["muted"])
-    d.text((60, 216), "ProCoins 2 (Task Agent)", font=font("bold", 20), fill=C["ink"])
+    d.text((60, 216), "GoPinkMoney (Task Agent)", font=font("bold", 20), fill=C["ink"])
     d.line((60, 252, 320, 252), fill=C["line"], width=2)
 
     statuses = [
@@ -238,7 +238,7 @@ def panel1():
     pill(base, (444, 174), "design", font("medium", 15), C["muted"], (241, 244, 249), pad_x=12, pad_y=5)
     pill(base, (1408, 172), "Question", font("medium", 16), C["amber"], C["amber_soft"], pad_x=14, pad_y=6, outline=C["amber_border"])
     d.text((390, 216), "Аналитика: сравнение периодов", font=font("bold", 30), fill=C["ink"])
-    d.text((391, 258), "#142 · ProCoins 2 (Task Agent) · исполнитель: DSH", font=font("regular", 16), fill=C["muted"])
+    d.text((391, 258), "#142 · GoPinkMoney (Task Agent) · исполнитель: DSH", font=font("regular", 16), fill=C["muted"])
     paragraph(d, (390, 292), "Переработать иерархию и добавить сравнение периодов. Сначала согласуем дизайн, потом код.", font("regular", 18), C["muted"], 1120, 24)
     d.line((386, 334, 1534, 334), fill=C["line"], width=2)
 
@@ -572,7 +572,7 @@ def panel4():
     pill(base, (lx0 + 76, ly0 + 20), "design", font("medium", 14), C["muted"], (241, 244, 249), pad_x=11, pad_y=5)
     pill(base, (lx1 - 144, ly0 + 18), "Done", font("medium", 15), C["green"], C["green_soft"], pad_x=14, pad_y=6)
     d.text((lx0 + 26, ly0 + 56), "Аналитика: сравнение периодов", font=font("bold", 26), fill=C["ink"])
-    d.text((lx0 + 27, ly0 + 94), "#142 · ProCoins 2 (Task Agent) · исполнитель: DSH", font=font("regular", 15), fill=C["muted"])
+    d.text((lx0 + 27, ly0 + 94), "#142 · GoPinkMoney (Task Agent) · исполнитель: DSH", font=font("regular", 15), fill=C["muted"])
     # status stepper
     steps = [("Question", "done"), ("Progress", "done"), ("Testing", "done"), ("Done", "active")]
     sy = ly0 + 146

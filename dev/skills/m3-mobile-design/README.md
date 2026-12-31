@@ -35,7 +35,7 @@ Code / Codex / Copilot / DSH.
 3. Отрисовка: рендеры @Preview (compose-preview), каталог (compose-catalog),
    UI Builder, или HTML-прототип по паттерну procoins-html-mockup
    (`dev/skills/procoins-html-mockup/`).
-4. Приёмка: references/checklist.md + compose-design-review + compose-render check a11y.
+4. Приёмка: references/checklist.md + compose-design-review + compose-preview check a11y.
 
 ## Проверка генератора
 

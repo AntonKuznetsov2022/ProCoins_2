@@ -1,0 +1,13 @@
+// expect: emptyToEmpty, emptyStringToEmpty, blankToEmptyString, redundantOrEmptyElvis, listOfNotNullSingle, guardedForEach, boolIfElse
+package ru.procoins.reborn.domain.probe
+
+fun probe(items: List<Int>, name: String, note: String?): Any {
+    if (items.isEmpty()) return emptyList()
+    if (name.isEmpty()) return ""
+    if (name.isBlank()) return ""
+    val safe = note.orEmpty() ?: "-"
+    val one = listOfNotNull(name)
+    if (items.isNotEmpty()) items.forEach { save(it) }
+    val flag = if (items.size > 3) true else false
+    return flag
+}

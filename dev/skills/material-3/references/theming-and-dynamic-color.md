@@ -1,6 +1,6 @@
 # MD3 Theming and Dynamic Color
 
-ProCoins 2 does not call `dynamicLightColorScheme` / `dynamicDarkColorScheme`. The theme is
+GoPinkMoney does not call `dynamicLightColorScheme` / `dynamicDarkColorScheme`. The theme is
 the static scheme in `ui/theme/Theme.kt`. The `dynamicColor = true` sample below is generic MD3.
 
 Complete guide to creating, applying, and managing Material Design 3 themes.

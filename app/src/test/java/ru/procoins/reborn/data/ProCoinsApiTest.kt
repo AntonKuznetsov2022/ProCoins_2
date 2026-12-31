@@ -1,6 +1,5 @@
 package ru.procoins.reborn.data
 
-import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -11,94 +10,24 @@ import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.procoins.reborn.data.remote.LegacySession
 import ru.procoins.reborn.data.remote.ProCoinsApi
 import ru.procoins.reborn.data.remote.ProCoinsRemote
 import ru.procoins.reborn.data.remote.Protocol
 import ru.procoins.reborn.data.remote.apiCall
 import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppError
-import ru.procoins.reborn.domain.model.Session
 
 /** HTTP-клиент procoins.ru на фейковом OkHttp-interceptor: запросы, ответы и ошибки без сети. */
 class ProCoinsApiTest {
 
     @Test
-    fun `login кодирует пароль и разбирает сессию`() = runBlocking {
-        val http = FakeHttp()
-        http.responder = { _, _ ->
-            ResponseData(200, """{"user":{"ID":"42"},"ssid":"sid","sspc":"spc"}""")
-        }
-
-        val (session, payload) = http.api.login(" user@example.com ", "secret")
-
-        assertEquals(Session(uid = "42", ssid = "sid", sspc = "spc", email = "user@example.com"), session)
-        assertEquals("42", payload.getJSONObject("user").getString("ID"))
-        val request = http.request!!
-        assertEquals(Protocol.API_URL, request.url.toString())
-        assertEquals("POST", request.method)
-        assertTrue(request.body!!.contentType().toString().startsWith("application/json"))
-        assertNull(request.header("KEY"))
-        val body = JSONObject(http.requestBody!!)
-        assertEquals(Protocol.TAG_LOGIN, body.getString("tag"))
-        assertEquals("user@example.com", body.getString("email"))
-        assertEquals("c2VjcmV0", body.getString("password"))
-        assertEquals(Protocol.VERS, body.getString("VERS"))
-        Protocol.LOGIN_DATE_FIELDS.forEach { field ->
-            assertEquals(Protocol.FULL_DATE, body.getString(field))
-        }
-    }
-
-    @Test
-    fun `login классифицирует ошибки сервера и битый ответ`() = runBlocking {
-        val http = FakeHttp()
-        suspend fun loginError(response: ResponseData): AppError {
-            http.responder = { _, _ -> response }
-            return failureOf { http.api.login("a@b.c", "p") }
-        }
-
-        assertEquals(
-            AppError.SessionExpired,
-            loginError(ResponseData(200, """{"error":true,"error_msg":"session expired"}""")),
-        )
-        assertEquals(
-            AppError.SessionExpired,
-            loginError(ResponseData(200, """{"error":true,"error_msg":"Сессия истекла"}""")),
-        )
-        assertEquals(
-            AppError.SessionExpired,
-            loginError(ResponseData(200, """{"error":true,"error_msg":"avtoriz failed"}""")),
-        )
-        assertEquals(
-            AppError.Server("boom"),
-            loginError(ResponseData(200, """{"error":true,"error_msg":"boom"}""")),
-        )
-        assertEquals(
-            AppError.Server("login"),
-            loginError(ResponseData(200, """{"error":true,"error_msg":""}""")),
-        )
-        assertEquals(
-            AppError.MalformedResponse("Нет профиля пользователя"),
-            loginError(ResponseData(200, """{"ssid":"sid"}""")),
-        )
-        assertEquals(
-            AppError.MalformedResponse("Нет сессии в ответе"),
-            loginError(ResponseData(200, """{"user":{"ID":"42"},"ssid":""}""")),
-        )
-        assertEquals(AppError.Server("HTTP 500"), loginError(ResponseData(500, "{}")))
-        assertTrue(loginError(ResponseData(200, "not-json")) is AppError.MalformedResponse)
-
-        http.responder = { _, _ -> throw IOException("offline") }
-        assertEquals(AppError.Network, failureOf { http.api.login("a@b.c", "p") })
-    }
-
-    @Test
     fun `sync передаёт сессию, даты и настройки`() = runBlocking {
         val http = FakeHttp()
         http.responder = { _, _ -> ResponseData(200, """{"error":false,"transaction":[]}""") }
-        val session = Session("42", "ssid", "spc", "a@b.c")
+        val session = LegacySession("42", "ssid", "spc")
 
         val payload = http.api.sync(
             session = session,
@@ -125,7 +54,7 @@ class ProCoinsApiTest {
     fun `push подписывает запрос KEY и HMAC и разбирает обновления`() = runBlocking {
         val http = FakeHttp()
         val api = http.api
-        val session = Session("42", "ssid", "spc", "a@b.c")
+        val session = LegacySession("42", "ssid", "spc")
 
         assertTrue(api.push("transaction.insert", "transactions", "transaction", session, emptyList()).isEmpty())
         assertEquals(0, http.calls)
@@ -180,31 +109,6 @@ class ProCoinsApiTest {
             AppError.Server("HTTP 500"),
             failureOf { api.push("transaction.insert", "transactions", "transaction", session, items) },
         )
-    }
-
-    @Test
-    fun `rates читает курсы, отбрасывает мусор и сообщает об ошибках`() = runBlocking {
-        val http = FakeHttp()
-        http.responder = { _, _ ->
-            ResponseData(
-                200,
-                """{"usd":90.5,"eur":"bad","RUB":1.0,"zero":0,"neg":-2}""",
-            )
-        }
-
-        val rates = http.api.rates()
-
-        assertEquals(mapOf("USD" to 90.5, "RUB" to 1.0), rates)
-        val request = http.request!!
-        assertEquals(Protocol.RATES_URL, request.url.toString())
-        assertEquals("GET", request.method)
-        assertNull(request.body)
-        assertEquals("okhttp/3.12.0", request.header("User-Agent"))
-
-        http.responder = { _, _ -> ResponseData(503, "{}") }
-        assertEquals(AppError.Server("HTTP 503"), failureOf { http.api.rates() })
-        http.responder = { _, _ -> throw IOException("offline") }
-        assertEquals(AppError.Network, failureOf { http.api.rates() })
     }
 
     private suspend fun failureOf(block: suspend () -> Any?): AppError {

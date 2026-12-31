@@ -1,6 +1,7 @@
 package ru.procoins.reborn.ui.screens.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,7 +27,6 @@ import java.time.Instant
 class SettingsScreenTest : ComposeTestBase() {
 
     private fun state(
-        autoSync: Boolean = true,
         busy: Boolean = false,
         appLockEnabled: Boolean = false,
         biometricEnabled: Boolean = false,
@@ -34,7 +34,6 @@ class SettingsScreenTest : ComposeTestBase() {
         themeMode: ThemeMode = ThemeMode.System,
     ) = SettingsUiState.Content(
         email = "user@example.com",
-        autoSync = autoSync,
         lastSyncAt = null,
         localOperations = 5,
         busy = busy,
@@ -99,21 +98,35 @@ class SettingsScreenTest : ComposeTestBase() {
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_receipt_quota"))
         compose.onNodeWithText(text(R.string.settings_receipt_quota_demo)).assertExists()
         compose.onNodeWithText(text(R.string.settings_receipt_quota_used_value, 3, 15)).assertExists()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("switch_auto_sync"))
-        compose.onNodeWithText(text(R.string.settings_auto_sync)).assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_sync_now"))
+        compose.onNodeWithTag("settings_sync_now").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("action_logout"))
         compose.onNodeWithTag("action_logout").assertExists()
     }
 
     @Test
-    fun autoSyncSwitchAndSyncNowEmitEvents() {
+    fun syncNowButtonEmitsEvent() {
         val events = mutableListOf<SettingsUiEvent>()
         content(events = events)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("switch_auto_sync"))
-        compose.onNodeWithTag("switch_auto_sync").performClick()
-        assertEquals(listOf<SettingsUiEvent>(SettingsUiEvent.AutoSyncChanged(false)), events)
-        compose.onNodeWithText(text(R.string.settings_sync_now).uppercase()).performClick()
-        assertEquals(SettingsUiEvent.SyncNow, events.last())
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_sync_now"))
+        compose.onNodeWithTag("settings_sync_now").performClick()
+        assertEquals(listOf<SettingsUiEvent>(SettingsUiEvent.SyncNow), events)
+    }
+
+    @Test
+    fun syncNowButtonIsDisabledWhileBusy() {
+        content(value = state(busy = true))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_sync_now"))
+        compose.onNodeWithTag("settings_sync_now").assertIsNotEnabled()
+    }
+
+    @Test
+    fun autoSyncSwitchAndHintAreGone() {
+        content()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("action_logout"))
+        compose.onNodeWithTag("switch_auto_sync").assertDoesNotExist()
+        compose.onNodeWithText("Автосинхронизация").assertDoesNotExist()
+        compose.onNodeWithText("Каждые 6 часов при наличии сети").assertDoesNotExist()
     }
 
     @Test

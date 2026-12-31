@@ -3,12 +3,11 @@ package ru.procoins.reborn.domain.repository
 import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.SyncReport
 
-/** Двусторонняя синхронизация с procoins.ru. */
+/**
+ * Легаси-синхронизация с procoins.ru. Вход больше не живёт здесь: он переведён на PocketBase
+ * ([AuthRepository]); до переноса синхронизации на новый сервер обмен временно не запускается.
+ */
 interface SyncRepository {
 
-    suspend fun login(email: String, password: String): ApiResult<Unit>
-
     suspend fun sync(): ApiResult<SyncReport>
-
-    suspend fun logout()
 }

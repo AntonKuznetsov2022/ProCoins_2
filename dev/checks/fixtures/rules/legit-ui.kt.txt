@@ -13,9 +13,15 @@ fun LegitScreen(state: StateFlow<String>, count: Int) {
     Text("›")
     Text("$count")
     Text(stringResource(R.string.title))
+    Text(text = stringResource(R.string.title))
+    Icon(Icons.Filled.Add, contentDescription = null)
+    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.title))
     val style = AppType.body
     val shared = flow.stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
     val isTodoList = true
+    HorizontalFloatingToolbar(expanded = true) {}
+    NavigationBarItem(selected = true, onClick = {}, icon = {})
+    // NavigationBar { } и DockedToolbar(...) — только в комментарии
     try {
         load()
     } catch (e: Exception) {

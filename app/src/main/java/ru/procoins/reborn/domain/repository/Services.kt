@@ -4,8 +4,3 @@ package ru.procoins.reborn.domain.repository
 interface CsvExporter {
     suspend fun export(): String
 }
-
-/** Планировщик фоновой синхронизации. */
-interface AutoSyncScheduler {
-    fun setEnabled(enabled: Boolean)
-}

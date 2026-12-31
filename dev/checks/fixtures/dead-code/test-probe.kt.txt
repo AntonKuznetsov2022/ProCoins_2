@@ -1,0 +1,10 @@
+// path: app/src/test/java/ru/procoins/reborn/domain/probe/ProbeTest.kt
+package ru.procoins.reborn.domain.probe
+
+class ProbeTest {
+    @Test
+    fun helpers() {
+        assertEquals(2, undocumentedHelper())
+        assertEquals(3, documentedSeam())
+    }
+}

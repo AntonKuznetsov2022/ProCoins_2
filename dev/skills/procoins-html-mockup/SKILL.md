@@ -1,12 +1,13 @@
 ---
 name: procoins-html-mockup
-description: Кликабельный HTML-прототип ProCoins 2 (12 экранов и оверлеев, светлая и тёмная темы) — открыть, обновить под изменения приложения, прогнать сценарии и переснять превью. Использовать, когда нужно показать или поправить макет, сверить его с рендерами @Preview, добавить экран или состояние, либо провести UX-ревью до реализации в коде.
+description: Кликабельный HTML-прототип GoPinkMoney (18 экранов и оверлеев, светлая и тёмная темы) — открыть, обновить под изменения приложения, прогнать сценарии и переснять превью. Использовать, когда нужно показать или поправить макет, сверить его с рендерами @Preview, добавить экран или состояние, либо провести UX-ревью до реализации в коде.
 ---
 
-# HTML-прототип ProCoins 2
+# HTML-прототип GoPinkMoney
 
-Кликабельный макет 1:1 лежит в [prototype/](prototype/): 12 экранов + оверлеи (шторки,
-диалоги, меню), включая бюджет, пустые экраны счетов и уведомлений; две темы, переходы 240/150 мс,
+Кликабельный макет 1:1 лежит в [prototype/](prototype/): 18 экранов + оверлеи (шторки,
+диалоги, меню), включая бюджет, пустые экраны счетов и уведомлений, раздел «Инвестиции»
+GoPinkMoney (бумаги, курсы, операции, форма); две темы, переходы 240/150 мс,
 данные декабря 2026. Собирается без
 сборки и SDK — открывается в браузере. В APK не входит и модуль приложения не трогает
 (живёт в блоке `dev/skills/`, не в `app/`).
@@ -40,10 +41,11 @@ description: Кликабельный HTML-прототип ProCoins 2 (12 эк�
 | `prototype/styles.css` | токены (48 ролей light/dark), типографика, геометрия, компоненты |
 | `prototype/app.js` | данные, рендер экранов, состояния, переходы, обработчики |
 | `prototype/icons-data.js` | пути Material Icons (Filled/Outlined) и Material Symbols Outlined для нового appbar |
+| `prototype/tb-icons.js` | справочник `tb_icon` с gopinkmoney.ru (120 записей, 65 со SCOPES = account) |
 | `prototype/fonts/` | Roboto Regular/Medium/Bold/Black из `res/font` приложения |
-| `prototype/assets/procoins_icons.webp` | лист иконок счетов ProCoins (16×96 px, a1..p5) |
-| `prototype/preview.png` | лист 16 состояний |
-| `scripts/capture-preview.js` | снимает 16 состояний Playwright'ом |
+| `prototype/assets/bank-logos/` | 53 логотипа банков из `tb_icon.LOGO` |
+| `prototype/preview.png` | лист 28 состояний |
+| `scripts/capture-preview.js` | снимает 28 состояний Playwright'ом |
 | `scripts/make-preview-montage.py` | собирает `preview.png` из снимков (PIL) |
 
 ## Обновление после изменений приложения
@@ -56,12 +58,13 @@ description: Кликабельный HTML-прототип ProCoins 2 (12 эк�
    (6 базовых размеров / 8 слотов + `S7TopBar`: шапка 56 dp, 22/28 Regular, подзаголовок 12/16;
    новые размеры под экран не заводятся).
 3. **Геометрия** — `dimens.xml` → CSS (желоб 16, карточка 20, кнопка 52/r14, поле 40/r14,
-   app bar 56, FAB 64/r20, тулбар 64/r32, тач-цель 48; компакт пары на <388 dp — FAB 56,
-   padding 4, ниже 360 dp — горизонтальный скролл).
+   app bar 56, FAB 80/r20, тулбар 64/r32, тач-цель 48; порог компактной пары — 404 dp
+   (`floating_bar_pair_width`; на прототипе пара центрируется): FAB 56, padding 4,
+   ниже 360 dp — горизонтальный скролл).
 4. **Строки и данные** — `strings.xml` и мок-данные в `app.js`; денежный формат —
    типографский минус U+2212 и NBSP, как в `Money.kt`.
-5. **Иконки** — Material: `../m3-mobile-design/scripts/fetch-icons.py`; лист ProCoins —
-   `prototype/assets/procoins_icons.webp`.
+5. **Иконки** — Material: `../m3-mobile-design/scripts/fetch-icons.py`; счета и статьи —
+   `tb_icon`: `prototype/tb-icons.js` и логотипы `prototype/assets/bank-logos/`.
 6. **Переходы** — `AppNav.kt`: слайд 240 мс FastOutSlowIn, тулбар 150 мс.
 7. Зафиксировать изменение в разделе «Синхронизация» `prototype/README.md` и переснять
    превью (ниже).

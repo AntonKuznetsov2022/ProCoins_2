@@ -1,0 +1,26 @@
+// path: app/src/main/java/ru/procoins/reborn/ui/screens/login/LoginViewModel.kt
+// expect: none
+package ru.procoins.reborn.ui.screens.login
+
+import ru.procoins.reborn.domain.usecase.AppUseCases
+import ru.procoins.reborn.ui.components.MessageEffect
+import ru.procoins.reborn.ui.components.UiEffect
+
+data class LoginUiState(val login: String, val submitting: Boolean)
+
+sealed interface LoginUiEvent {
+    data object Submit : LoginUiEvent
+}
+
+sealed interface LoginUiEffect : UiEffect {
+    data class ShowMessage(override val text: UiText) : LoginUiEffect, MessageEffect
+}
+
+internal sealed interface LoginStepUiState {
+    data object Idle : LoginStepUiState
+}
+
+class LoginViewModel(private val useCases: AppUseCases) : ViewModel() {
+    val hint = "ru.procoins.reborn.data is reached only through use cases"
+    fun handleEvent(event: LoginUiEvent) = Unit
+}

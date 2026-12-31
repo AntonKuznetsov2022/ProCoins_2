@@ -21,14 +21,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.automirrored.outlined.Notes
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +36,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,21 +77,22 @@ import ru.procoins.reborn.domain.model.Subcategory
 import ru.procoins.reborn.domain.model.Tag
 import ru.procoins.reborn.domain.model.TransactionKind
 import ru.procoins.reborn.ui.appViewModel
-import ru.procoins.reborn.ui.components.AppChipRow
 import ru.procoins.reborn.ui.components.AppButton
 import ru.procoins.reborn.ui.components.AppConfirmDialog
 import ru.procoins.reborn.ui.components.AppDatePickerDialog
 import ru.procoins.reborn.ui.components.AppScreenScaffold
+import ru.procoins.reborn.ui.components.AppSegmentedSwitch
 import ru.procoins.reborn.ui.components.AppTextButton
 import ru.procoins.reborn.ui.components.CollectUiEffects
 import ru.procoins.reborn.ui.components.FormFieldBox
 import ru.procoins.reborn.ui.components.FormFieldLabel
 import ru.procoins.reborn.ui.components.FormTextField
 import ru.procoins.reborn.ui.components.LoadingState
+import ru.procoins.reborn.ui.components.PageAnimatedContent
 import ru.procoins.reborn.ui.components.QrScanDialog
-import ru.procoins.reborn.ui.components.SectionHeader
 import ru.procoins.reborn.ui.components.TagPickerField
 import ru.procoins.reborn.ui.components.appContentPadding
+import ru.procoins.reborn.ui.components.horizontalSwipe
 import ru.procoins.reborn.ui.format.formDateLong
 import ru.procoins.reborn.ui.format.receiptStamp
 import ru.procoins.reborn.ui.model.resolve
@@ -270,17 +273,53 @@ private fun TransactionForm(
             // Нижний запас при открытой клавиатуре не кладём: его даёт только imePadding —
             // иначе поле «Метки» зависает над IME с пустой полосой.
             .padding(appContentPadding(inner, ignoreBottomWhenIme = true))
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
+            .imePadding(),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.section_gap)),
     ) {
-        // Вид операции — общий ряд чипов вверху формы: выбор одной из трёх операций
-        // всегда на виду, одним нажатием, без раскрытия списка.
+        // Вид операции — общий ряд вверху формы: выбор одной из трёх операций всегда на виду;
+        // свайп по странице ниже переключает их плавным слайдом, как месяцы в «Операциях».
         KindSwitcher(
             selected = state.kind,
             onSelected = { onEvent(FormUiEvent.KindChanged(it)) },
         )
+        PageAnimatedContent(
+            targetState = state,
+            contentKey = { it.kind },
+            forward = { initial, target -> formKindSlideForward(initial.kind, target.kind) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("form_page")
+                .horizontalSwipe(
+                    onPrevious = {
+                        previousFormKind(state.kind)?.let {
+                            onEvent(FormUiEvent.KindChanged(it))
+                        }
+                    },
+                    onNext = {
+                        nextFormKind(state.kind)?.let {
+                            onEvent(FormUiEvent.KindChanged(it))
+                        }
+                    },
+                ),
+            label = "form_kind_page",
+        ) { page ->
+            TransactionFormPage(state = page, onEvent = onEvent)
+        }
+    }
+}
 
+@Composable
+private fun TransactionFormPage(
+    state: FormUiState.Content,
+    onEvent: (FormUiEvent) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.section_gap)),
+    ) {
         when (state.kind) {
             TransactionKind.Transfer -> {
                 // Перевод: общая hero-карточка суммы с валютой-префиксом и поля «откуда → куда».
@@ -317,7 +356,7 @@ private fun TransactionForm(
         )
 
         // Когда показаны позиции, общее поле комментария сверху скрыто: комментарий
-        // переезжает в каждый блок под строкой «категория — сумма».
+        // переезжает в каждый блок позиции — над строкой «подкатегория — сумма».
         if (!state.showsLineItems) {
             FormTextField(
                 value = state.description,
@@ -357,10 +396,6 @@ private fun TransactionForm(
             onCreate = { onEvent(FormUiEvent.TagCreated(it)) },
         )
 
-        if (state.kind == TransactionKind.Transfer) {
-            TransferBalanceNote()
-        }
-
         if (state.hasLines && state.totalMismatch) {
             Text(
                 text = stringResource(R.string.checkout_receipt_mismatch),
@@ -398,7 +433,29 @@ private fun TransactionForm(
     }
 }
 
-/** Поля расхода «Со счёта» → «На категорию»; статья показывает иконку из данных. */
+private fun formKindOrder(kind: TransactionKind): Int = when (kind) {
+    TransactionKind.Expense -> 0
+    TransactionKind.Income -> 1
+    TransactionKind.Transfer -> 2
+    else -> 0
+}
+
+internal fun formKindSlideForward(initial: TransactionKind, target: TransactionKind): Boolean =
+    formKindOrder(target) > formKindOrder(initial)
+
+internal fun previousFormKind(kind: TransactionKind): TransactionKind? = when (kind) {
+    TransactionKind.Income -> TransactionKind.Expense
+    TransactionKind.Transfer -> TransactionKind.Income
+    else -> null
+}
+
+internal fun nextFormKind(kind: TransactionKind): TransactionKind? = when (kind) {
+    TransactionKind.Expense -> TransactionKind.Income
+    TransactionKind.Income -> TransactionKind.Transfer
+    else -> null
+}
+
+/** Поля расхода: счёт с иконкой карты → статья с иконкой из данных, без подписей. */
 @Composable
 private fun ExpenseFields(
     state: FormUiState.Content,
@@ -410,37 +467,38 @@ private fun ExpenseFields(
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.section_gap)),
     ) {
         FormSelectDropdown(
-            icon = Icons.Outlined.ArrowUpward,
-            label = stringResource(R.string.form_expense_account),
-            options = state.accounts.map { DropdownOption(it.id, it.name) },
+            icon = Icons.Outlined.CreditCard,
+            options = state.accounts.map {
+                it.toDropdownOption(TransactionKind.Expense, state.accountBalances[it.id])
+            },
             selectedId = state.accountId,
             onSelected = { onEvent(FormUiEvent.AccountSelected(it)) },
             testTag = "form_account",
             optionTagPrefix = "form_account_option",
+            title = stringResource(R.string.transaction_sheet_account),
         )
         FormSelectDropdown(
             icon = categoryLeadingIcon,
-            label = stringResource(R.string.form_expense_category),
-            options = state.categories.map { DropdownOption(it.id, it.name) },
+            options = state.categories.map { it.toDropdownOption(TransactionKind.Expense) },
             selectedId = state.categoryId,
             onSelected = { onEvent(FormUiEvent.CategorySelected(it)) },
             testTag = "form_category",
             optionTagPrefix = "form_category_option",
+            title = stringResource(R.string.transaction_sheet_category),
         )
     }
 }
 
-/** Строки позиций: категория с суммой и комментарий позиции; у дохода — только в split-правке. */
+/** Строки позиций: комментарий позиции и строка «подкатегория — сумма»; у дохода — только в split-правке. */
 @Composable
 private fun LineRows(
     state: FormUiState.Content,
     onEvent: (FormUiEvent) -> Unit,
 ) {
-    SectionHeader(stringResource(R.string.checkout_lines))
     // Статьи с их подкатегориями: строка открывает список сразу с подкатегорий своей статьи
     // и может переключиться на другую статью, чтобы перенести туда позицию из чека.
-    val categoryOptions = remember(state.categories, state.allSubcategories) {
-        lineCategoryOptions(state.categories, state.allSubcategories)
+    val categoryOptions = remember(state.categories, state.allSubcategories, state.kind) {
+        lineCategoryOptions(state.categories, state.allSubcategories, state.kind)
     }
     state.lines.forEach { line ->
         FormLineRow(
@@ -450,6 +508,11 @@ private fun LineRows(
             currency = state.currency,
             showAmount = state.lines.size > 1,
             canRemove = state.canEditLines && state.lines.size > 1,
+            // Другую категорию позиции выбираем только при разборе чека; у обычной
+            // операции позиция остаётся в её категории, меняется лишь подкатегория.
+            allowCategoryChange = state.receipt != null ||
+                state.fetchedReceipt != null ||
+                state.splitPurchase,
             onCommentChanged = { value -> onEvent(FormUiEvent.LineCommentChanged(line.key, value)) },
             onMoved = { categoryId, subcategoryId ->
                 onEvent(FormUiEvent.LineMoved(line.key, categoryId, subcategoryId))
@@ -550,12 +613,6 @@ private fun DateFieldRow(
                         .clickable(onClick = onToggle)
                         .padding(horizontal = dimensionResource(R.dimen.space_sm))
                         .testTag("form_date_toggle"),
-                )
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(dimensionResource(R.dimen.icon_size_field)),
                 )
             }
         }
@@ -762,21 +819,20 @@ private enum class Kind(@param:StringRes val labelRes: Int, val kind: Transactio
 }
 
 /**
- * Переключатель вида операции — общий [AppChipRow], как фильтры на других экранах:
- * та же высота чипов и те же роли цвета. Смена вида — одним нажатием.
+ * Переключатель вида операции — общий [AppSegmentedSwitch]: один выбор, без иконок,
+ * выбранная кнопка заливается брендовым primaryContainer (D1').
  */
 @Composable
 private fun KindSwitcher(
     selected: TransactionKind,
     onSelected: (TransactionKind) -> Unit,
 ) {
-    AppChipRow(
-        items = Kind.entries,
-        isSelected = { it.kind == selected },
-        onSelect = { onSelected(it.kind) },
-        modifier = Modifier.fillMaxWidth(),
-        testTag = { "form_kind_${it.kind.name}" },
+    AppSegmentedSwitch(
+        options = Kind.entries,
+        selected = Kind.entries.first { it.kind == selected },
+        onSelected = { onSelected(it.kind) },
         label = { stringResource(it.labelRes) },
+        testTag = { "form_kind_${it.kind.name}" },
     )
 }
 

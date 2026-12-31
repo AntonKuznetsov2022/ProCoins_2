@@ -30,7 +30,7 @@
 - Switch — track 52×32, thumb 24; on = primary; off — контур outline.
 - Checkbox / Radio — 18 dp, первичный цвет; радио для взаимоисключающего.
 - Slider — 44 dp тач-зона, активный трек primary.
-- Search bar — пилюля, surfaceContainerHigh, фокус меняет тон/высоту (см. ProCoins).
+- Search bar — пилюля, surfaceContainerHigh, фокус меняет тон/высоту (см. GoPinkMoney).
 - Date/time pickers — системные диалоги M3, не свои календари.
 
 ## Контент

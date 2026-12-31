@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -32,30 +33,38 @@ import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppError
 import ru.procoins.reborn.domain.model.AppLockSession
 import ru.procoins.reborn.domain.model.AppLockSettings
+import ru.procoins.reborn.domain.model.CategoryKind
 import ru.procoins.reborn.domain.model.ReceiptQuota
+import ru.procoins.reborn.domain.model.AccountDraft
+import ru.procoins.reborn.domain.model.AccountSyncReport
+import ru.procoins.reborn.domain.model.Investment
+import ru.procoins.reborn.domain.model.InvestmentDraft
+import ru.procoins.reborn.domain.model.InvestmentSyncReport
 import ru.procoins.reborn.domain.model.Session
 import ru.procoins.reborn.domain.model.SyncReport
 import ru.procoins.reborn.domain.model.ThemeMode
-import ru.procoins.reborn.domain.repository.AutoSyncScheduler
+import ru.procoins.reborn.domain.repository.AccountSyncRepository
 import ru.procoins.reborn.domain.repository.BiometricStatus
+import ru.procoins.reborn.domain.repository.CategorySyncRepository
 import ru.procoins.reborn.domain.repository.CsvExporter
+import ru.procoins.reborn.domain.repository.InvestmentRepository
 import ru.procoins.reborn.domain.repository.ReceiptQuotaRepository
+import ru.procoins.reborn.domain.repository.ReceiptQuotaSource
 import ru.procoins.reborn.domain.usecase.CheckBiometricAvailabilityUseCase
 import ru.procoins.reborn.domain.usecase.CountTransactionsUseCase
 import ru.procoins.reborn.domain.usecase.DisableAppLockUseCase
 import ru.procoins.reborn.domain.usecase.ExportCsvUseCase
 import ru.procoins.reborn.domain.usecase.LogoutUseCase
 import ru.procoins.reborn.domain.usecase.ObserveAppLockUseCase
-import ru.procoins.reborn.domain.usecase.ObserveAutoSyncUseCase
 import ru.procoins.reborn.domain.usecase.ObserveEmailUseCase
 import ru.procoins.reborn.domain.usecase.ObserveLastSyncUseCase
 import ru.procoins.reborn.domain.usecase.ObserveReceiptQuotaUseCase
 import ru.procoins.reborn.domain.usecase.ObserveThemeModeUseCase
-import ru.procoins.reborn.domain.usecase.SetAutoSyncUseCase
+import ru.procoins.reborn.domain.usecase.RefreshReceiptQuotaUseCase
 import ru.procoins.reborn.domain.usecase.SetBiometricUseCase
 import ru.procoins.reborn.domain.usecase.SetThemeModeUseCase
-import ru.procoins.reborn.domain.usecase.SynchronizeUseCase
-import ru.procoins.reborn.ui.FakeSyncRepository
+import ru.procoins.reborn.domain.usecase.SyncAllUseCase
+import ru.procoins.reborn.ui.FakeAuthRepository
 import ru.procoins.reborn.ui.awaitState
 import ru.procoins.reborn.ui.model.UiText
 import ru.procoins.reborn.ui.model.toUiText
@@ -93,7 +102,6 @@ class SettingsViewModelTest {
         val state = awaitContent(harness) { it.biometricAvailable }
 
         assertEquals("user@example.com", state.email)
-        assertTrue(state.autoSync)
         assertNull(state.lastSyncAt)
         assertEquals(2, state.localOperations)
         assertFalse(state.busy)
@@ -119,8 +127,9 @@ class SettingsViewModelTest {
         val harness = Harness(initialAppLock = enabledLock(), initialQuota = quotaOf(used = 3))
         awaitContent(harness)
 
-        harness.session.saveSession(Session("u1", "s1", "p1", "new@example.com"))
-        harness.session.setAutoSync(false)
+        harness.session.saveSession(
+            Session("u1", "new@example.com", "token", Long.MAX_VALUE)
+        )
         harness.session.markSynced(123L)
         harness.session.setThemeMode(ThemeMode.Dark)
         harness.lock.disable()
@@ -128,7 +137,6 @@ class SettingsViewModelTest {
 
         val state = awaitContent(harness) {
             it.email == "new@example.com" &&
-                !it.autoSync &&
                 it.lastSyncAt == 123L &&
                 it.themeMode == ThemeMode.Dark &&
                 !it.appLockEnabled &&
@@ -136,7 +144,6 @@ class SettingsViewModelTest {
         }
 
         assertEquals("new@example.com", state.email)
-        assertFalse(state.autoSync)
         assertEquals(123L, state.lastSyncAt)
         assertEquals(ThemeMode.Dark, state.themeMode)
         assertFalse(state.appLockEnabled)
@@ -145,19 +152,42 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `переключение автосинхронизации и темы пишет в репозиторий`() = runTest(dispatcher) {
+    fun `открытие настроек запрашивает квоту и обновляет остаток`() = runTest(dispatcher) {
+        val quotaSource = FakeReceiptQuotaSource(ApiResult.Ok(quotaOf(used = 5)))
+        val harness = Harness(initialQuota = quotaOf(used = 3), quotaApi = quotaSource)
+
+        val state = awaitContent(harness) { it.receiptQuota.used == 5 }
+
+        assertEquals(1, quotaSource.calls)
+        assertEquals(5, state.receiptQuota.used)
+        assertEquals(10, state.receiptQuota.remaining)
+    }
+
+    @Test
+    fun `ошибка отдельного API квоты не ломает настройки`() = runTest(dispatcher) {
+        val quotaSource = FakeReceiptQuotaSource(ApiResult.Failure(AppError.Network))
+        val harness = Harness(initialQuota = quotaOf(used = 3), quotaApi = quotaSource)
+
+        awaitContent(harness)
+        advanceUntilIdle()
+
+        val state = harness.viewModel.uiState.value
+        assertTrue(state is SettingsUiState.Content)
+        assertEquals(3, (state as SettingsUiState.Content).receiptQuota.used)
+        assertEquals(1, quotaSource.calls)
+    }
+
+    @Test
+    fun `переключение темы пишет в репозиторий`() = runTest(dispatcher) {
         val harness = Harness()
         awaitContent(harness)
 
-        harness.viewModel.handleEvent(SettingsUiEvent.AutoSyncChanged(false))
         harness.viewModel.handleEvent(SettingsUiEvent.ThemeModeChanged(ThemeMode.Dark))
         advanceUntilIdle()
 
-        assertFalse(harness.session.autoSync.first())
-        assertEquals(false, harness.scheduler.enabled)
         assertEquals(ThemeMode.Dark, harness.session.themeMode.first())
-        val state = awaitContent(harness) { it.themeMode == ThemeMode.Dark && !it.autoSync }
-        assertFalse(state.autoSync)
+        val state = awaitContent(harness) { it.themeMode == ThemeMode.Dark }
+        assertEquals(ThemeMode.Dark, state.themeMode)
     }
 
     @Test
@@ -173,7 +203,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         val state = awaitContent(harness) { !it.busy && it.localOperations == 1 }
-        assertEquals(1, harness.sync.syncs)
+        assertEquals(1, harness.accounts.syncCalls)
         assertFalse(state.busy)
         assertEquals(1, state.localOperations)
         assertEquals(
@@ -185,7 +215,7 @@ class SettingsViewModelTest {
     @Test
     fun `SyncNow при ошибке показывает текст ошибки и снимает busy`() = runTest(dispatcher) {
         val harness = Harness()
-        harness.sync.syncResult = ApiResult.Failure(AppError.Network)
+        harness.accounts.syncResult = ApiResult.Failure(AppError.Network)
         awaitContent(harness)
         val effects = effects(harness, count = 1)
 
@@ -194,7 +224,7 @@ class SettingsViewModelTest {
 
         val state = awaitContent(harness) { !it.busy }
         assertFalse(state.busy)
-        assertEquals(1, harness.sync.syncs)
+        assertEquals(1, harness.accounts.syncCalls)
         assertEquals(
             listOf<SettingsUiEffect>(
                 SettingsUiEffect.ShowMessage(UiText.Res(R.string.error_network)),
@@ -210,7 +240,7 @@ class SettingsViewModelTest {
         harness.viewModel.handleEvent(SettingsUiEvent.SyncNow)
         advanceUntilIdle()
 
-        assertEquals(1, harness.sync.syncs)
+        assertEquals(1, harness.accounts.syncCalls)
         val state = awaitContent(harness)
         assertFalse(state.busy)
     }
@@ -260,7 +290,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `Logout выходит из аккаунта и выключает автосинк, планировщик и замок`() =
+    fun `Logout выходит из аккаунта и выключает замок`() =
         runTest(dispatcher) {
             val harness = Harness(initialAppLock = enabledLock())
             awaitContent(harness)
@@ -268,9 +298,7 @@ class SettingsViewModelTest {
             harness.viewModel.handleEvent(SettingsUiEvent.Logout)
             advanceUntilIdle()
 
-            assertEquals(1, harness.sync.logouts)
-            assertFalse(harness.session.autoSync.first())
-            assertEquals(false, harness.scheduler.enabled)
+            assertEquals(1, harness.auth.logouts)
             assertFalse(harness.lock.current().hasPin)
         }
 
@@ -408,21 +436,54 @@ class SettingsViewModelTest {
         biometricEnabled = false,
     )
 
-    private class AutoSyncRecorder : AutoSyncScheduler {
-        var enabled: Boolean? = null
-        var calls = 0
+    private class FakeAccountSyncRepository : AccountSyncRepository {
+        var syncCalls = 0
+        var syncResult: ApiResult<AccountSyncReport> = ApiResult.Ok(AccountSyncReport())
 
-        override fun setEnabled(enabled: Boolean) {
-            calls++
-            this.enabled = enabled
+        override suspend fun sync(): ApiResult<AccountSyncReport> {
+            syncCalls++
+            return syncResult
         }
+
+        override suspend fun create(draft: AccountDraft): ApiResult<Unit> = ApiResult.Ok(Unit)
+    }
+
+    private class FakeCategorySyncRepository : CategorySyncRepository {
+        override suspend fun create(kind: CategoryKind, name: String, iconId: String): ApiResult<Unit> =
+            ApiResult.Ok(Unit)
+
+        override suspend fun pushPending(): ApiResult<Int> = ApiResult.Ok(0)
+    }
+
+    private class FakeInvestmentRepository : InvestmentRepository {
+        override fun observeInvestments(): Flow<List<Investment>> = flowOf(emptyList())
+
+        override suspend fun save(draft: InvestmentDraft): ApiResult<Unit> = ApiResult.Ok(Unit)
+
+        override suspend fun delete(clientId: String): ApiResult<Unit> = ApiResult.Ok(Unit)
+
+        override suspend fun sync(): ApiResult<InvestmentSyncReport> = ApiResult.Ok(InvestmentSyncReport())
+
+        override suspend fun pull(): ApiResult<Int> = ApiResult.Ok(0)
     }
 
     private class FakeQuotaRepository(initial: ReceiptQuota) : ReceiptQuotaRepository {
         val state = MutableStateFlow(initial)
         override fun observe(): Flow<ReceiptQuota> = state
         override suspend fun current(): ReceiptQuota = state.value
-        override suspend fun recordFetch(serverTimeMillis: Long?) = Unit
+        override suspend fun save(quota: ReceiptQuota) {
+            state.value = quota
+        }
+    }
+
+    private class FakeReceiptQuotaSource(
+        var result: ApiResult<ReceiptQuota> = ApiResult.Failure(AppError.Network),
+    ) : ReceiptQuotaSource {
+        var calls = 0
+        override suspend fun fetch(): ApiResult<ReceiptQuota> {
+            calls++
+            return result
+        }
     }
 
     private class FakeExporter(
@@ -438,13 +499,14 @@ class SettingsViewModelTest {
     }
 
     private inner class Harness(
-        initialSession: Session? = Session("u1", "ssid", "sspc", "user@example.com"),
+        initialSession: Session? = Session("u1", "user@example.com", "token", Long.MAX_VALUE),
         initialAppLock: AppLockSettings = AppLockSettings(),
         initialQuota: ReceiptQuota = quotaOf(used = 0),
         biometric: BiometricStatus = BiometricStatus.Available,
         exportFile: File = File("operations.csv"),
         exportFailure: Boolean = false,
         countFailure: Boolean = false,
+        quotaApi: FakeReceiptQuotaSource = FakeReceiptQuotaSource(),
     ) {
         val session = FakeSessionRepository(initialSession)
         val ledger = FakeLedgerRepository(
@@ -453,26 +515,28 @@ class SettingsViewModelTest {
                 Fixtures.tx("t2", amount = 200.0),
             ),
         ).also { it.countTransactionsFails = countFailure }
-        val sync = FakeSyncRepository()
+        val accounts = FakeAccountSyncRepository()
+        val categories = FakeCategorySyncRepository()
+        val investments = FakeInvestmentRepository()
+        val auth = FakeAuthRepository()
         val exporter = FakeExporter(exportFile, exportFailure)
         val quota = FakeQuotaRepository(initialQuota)
+        val quotaSource = quotaApi
         val lock = FakeAppLockRepository(initialAppLock)
         val lockSession = AppLockSession()
-        val scheduler = AutoSyncRecorder()
 
         val viewModel = SettingsViewModel(
             observeEmail = ObserveEmailUseCase(session),
-            observeAutoSync = ObserveAutoSyncUseCase(session),
             observeLastSync = ObserveLastSyncUseCase(session),
             countTransactions = CountTransactionsUseCase(ledger),
-            synchronize = SynchronizeUseCase(sync),
+            synchronize = SyncAllUseCase(accounts, categories, investments, session),
             exportCsv = ExportCsvUseCase(exporter),
-            logoutUseCase = LogoutUseCase(sync, session, scheduler, lock),
-            setAutoSyncUseCase = SetAutoSyncUseCase(session, scheduler),
+            logoutUseCase = LogoutUseCase(auth, session, lock),
             observeAppLock = ObserveAppLockUseCase(lock),
             disableAppLock = DisableAppLockUseCase(lock, lockSession),
             setBiometric = SetBiometricUseCase(lock),
             observeReceiptQuota = ObserveReceiptQuotaUseCase(quota),
+            refreshReceiptQuota = RefreshReceiptQuotaUseCase(quotaSource, quota),
             observeThemeMode = ObserveThemeModeUseCase(session),
             setThemeMode = SetThemeModeUseCase(session),
             checkBiometricAvailability = CheckBiometricAvailabilityUseCase({ biometric }, dispatcher),

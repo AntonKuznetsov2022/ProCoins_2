@@ -1,7 +1,7 @@
 #!/bin/sh
 # Check contour by diff (AGENTS.md section 10): run exactly the checks the changed paths call for.
 #   dev/tools/check-contour.sh [base] [--dry-run]    # base defaults to origin/main
-# Mapping: *.md|strings.xml|dimens.xml -> checkRules; *.kt in app/src -> quick-check.sh --tests
+# Mapping: dev/checks/**|*.md|strings.xml|dimens.xml -> checkRules (with every self-test); *.kt in app/src -> quick-check.sh --tests
 # (Foo -> existing FooTest/Foo*Test); proguard-rules.pro|app/schemas|Room migrations (AppDatabase.kt,
 # *Migration*.kt)|libs.versions.toml -> assembleRelease. Several contours -> the widest:
 # checkRules < quick-check --tests < assembleRelease. Paths outside the table print as
@@ -31,7 +31,7 @@ while IFS= read -r f; do
 " ;;
         app/src/*.kt) quick="$quick$f
 " ;;
-        *.md|*/strings.xml|*/dimens.xml) rules="$rules$f
+        dev/checks/*|*.md|*/strings.xml|*/dimens.xml) rules="$rules$f
 " ;;
         *) other="$other$f
 " ;;

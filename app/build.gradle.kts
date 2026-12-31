@@ -10,22 +10,15 @@ plugins {
 // Задачи проверок (покрытие по слоям, маркер R8-аудита) вынесены в dev/checks.
 apply(from = rootProject.file("dev/checks/app-checks.gradle.kts"))
 
-/**
- * Токен proverkacheka берётся из `local.properties` (файл не коммитится), чтобы временная схема
- * «всё в APK» работала без правки кода. Пустое значение включает демо-позиции вместо сети.
- */
 val localProperties: Properties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val receiptToken: String = localProperties.getProperty("receipt.token", "").trim()
-
-/** Бесплатный тариф провайдера — 15 чеков в сутки; можно изменить в `local.properties`. */
-val receiptDailyLimit: Int = localProperties.getProperty("receipt.daily.limit", "")
+/** Адрес нового backend GoPinkMoney. Секретов не содержит; local.properties может переопределить. */
+val gopinkmoneyUrl: String = localProperties.getProperty("gopinkmoney.url", "https://gopinkmoney.ru")
     .trim()
-    .toIntOrNull()
-    ?: 15
+    .trimEnd('/')
 
 /** `-PdeadCodeAudit`: release без оптимизаций и `usage.txt` для аудита мёртвого кода. */
 val deadCodeAudit = providers.gradleProperty("deadCodeAudit").isPresent
@@ -41,15 +34,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        // Пустой токен → приложение берёт демо-позиции и не ходит в сеть.
-        buildConfigField("String", "RECEIPT_TOKEN", "\"$receiptToken\"")
-        buildConfigField(
-            "String",
-            "RECEIPT_API_URL",
-            "\"https://proverkacheka.com/api/v1/check/get\"",
-        )
-        // Суточный лимит провайдера: приложение само не даёт уйти лишнему запросу.
-        buildConfigField("int", "RECEIPT_DAILY_LIMIT", receiptDailyLimit.toString())
+        buildConfigField("String", "GOPINKMONEY_URL", "\"$gopinkmoneyUrl\"")
     }
 
     buildTypes {
@@ -151,8 +136,6 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.biometric)
-    implementation(libs.play.services.base)
-    implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -177,7 +160,6 @@ dependencies {
     testImplementation(libs.json)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.work.testing)
 
     // Compose UI-тесты экранов и компонентов на JVM через Robolectric (AGENTS.md §14).
     testImplementation(libs.compose.ui.test.junit4)

@@ -1,4 +1,4 @@
-# dev — правила, документация, дизайн и проверки ProCoins 2
+# dev — правила, документация, дизайн и проверки GoPinkMoney
 
 Здесь собрано всё, что не входит в APK и не является исходниками приложения.
 В корне проекта остались только Android-модули (`app/`, `baselineprofile/`), Gradle-файлы
@@ -41,11 +41,14 @@
 
 ```bash
 ./gradlew checkRules                 # механические правила проекта
+./gradlew checkRulesDoc              # сверка документов правил с кодом (входит в checkRules)
 ./gradlew checkRules -PrulesPath=app/src/main/java/.../Foo.kt  # один файл
 dev/tools/quick-check.sh             # правила + ресурсы + компиляция (Linux/macOS)
 dev/tools/quick-check.sh --tests "ru.procoins.reborn.domain.model.LedgerMathTest"
 dev/tools/check-contour.sh            # контур проверок по диффу (§10): сам выбирает и запускает; --dry-run — план
-./gradlew deadCodeAudit deadChecks   # аудит мёртвого кода и мёртвых проверок (кандидаты)
+./gradlew deadCodeAudit deadChecks   # аудит мёртвого кода и мёртвых проверок (кандидаты; -PdeadCodeFailOnHits / -PdeadChecksFailOnHits — гейт CI)
+./gradlew stdlibAudit                # самописное вместо stdlib/JDK (-PstdlibFailOnHits — гейт CI)
+./gradlew qualityReport              # отчёт по четырём классам дефектов: build/reports/quality/report.md
 ./gradlew cpdAudit                   # копипаст по токенам, PMD CPD 7.30.0 (кандидаты; -PcpdFailOnHits — гейт CI)
 dev/tools/scan-ui-duplication.sh     # дубли общих UI-юнитов (Linux; таблица — dev/checks/ui-duplication-signatures.json)
 dev/tools/install-hooks.sh           # включить гит-хуки (core.hooksPath = dev/githooks)
@@ -54,6 +57,25 @@ dev/tools/commit-msg-selftest.sh     # самотест commit-msg-хука
 ./gradlew checkChangeBudget          # бюджет change-set (AGENTS.md §9)
 dev/tools/apk-drop.sh                # сборка и раздача APK по tailnet
 ```
+
+### Четыре класса дефектов — итог командами
+
+Одной командой: `./gradlew qualityReport` — гоняет гейты ниже, не падает на нарушениях и пишет
+`build/reports/quality/report.md` в форме §16 (скил `procoins-quality-report`). Каждый гейт кладёт свои
+строки в `build/reports/quality/<задача>.txt`. Гейт — то, что валит CI, остальное — кандидаты на ревью.
+
+| Класс | Команда | Гейт | Кандидаты и ручное |
+|---|---|---|---|
+| самописное вместо stdlib/JDK | `./gradlew stdlibAudit -PstdlibFailOnHits` | эквивалентные замены (`size == 0`, `filter{}.count()`, `Math.max`, `java.util.Date` …), §9 | замены, не сводимые к шаблону, — ревью |
+| лишние проверки | `./gradlew :app:compileDebugKotlin`, `./gradlew deadChecks -PdeadChecksFailOnHits` | компилятор (`allWarningsAsErrors`: лишние `?.`, `!!`, elvis, `is`, cast; флаг сверяет `checkRulesDoc`) и `deadChecks` | дубль валидации по слоям — ревью |
+| мёртвый код | `./gradlew deadCodeAudit -PdeadCodeFailOnHits` | объявление без ссылок; ссылки только из тестов без KDoc «test seam» (§9) | поля dto/entity, PREVIEW-ONLY, DEAD-API, ресурсы (Lint `UnusedResources`), R8 (`:app:deadCodeAuditMarker -PdeadCodeAudit`) |
+| архитектура | `./gradlew checkRules`, `dev/tools/scan-ui-duplication.sh`, `./gradlew cpdAudit -PcpdFailOnHits` | слои (`domain-import`, `data-imports-ui`, `ui-imports-data`), стек, MVI (`mvi-shape`, `mutable-flow-public`, `statein-policy`, `viewmodel-catch`), новый use case без теста (`checkChangeBudget`), навигация (`navigate-literal`, `banned-nav`), `xml-layout`, дубли общих UI-юнитов (`dup-ui`), CPD | дубль use case'а по смыслу, расчёты в `ui` — ревью |
+
+Фикстуры и самотесты: `dev/checks/fixtures/rules/` (`checkRulesSelfTest`), `dev/checks/fixtures/ui-duplication/`
+(`checkDuplicationSignatures`), `dev/checks/fixtures/audit/` (`checkAuditPatternsSelfTest`, входит в `deadChecks`
+и `stdlibAudit`), `dev/checks/fixtures/dead-code/` (`checkDeadCodeSelfTest`, входит в `deadCodeAudit`),
+`dev/checks/fixtures/schema/` (схема Room, в `checkRulesSelfTest`), `checkChangeBudgetSelfTest`,
+`checkQualityReportSelfTest`. Полный `checkRules` тянет все самотесты — это контур правки `dev/checks/**` (§10).
 
 В Windows те же обёртки лежат в `dev\tools\` (`.ps1`), например
 `.\dev\tools\quick-check.ps1 -Tests "ru.procoins.reborn.domain.model.LedgerMathTest"`.

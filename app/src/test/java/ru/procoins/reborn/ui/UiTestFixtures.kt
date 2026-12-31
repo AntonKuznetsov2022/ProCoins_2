@@ -9,15 +9,21 @@ import ru.procoins.reborn.domain.model.Category
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import ru.procoins.reborn.domain.model.Money
 import ru.procoins.reborn.domain.model.Session
+import ru.procoins.reborn.domain.model.Subscription
 import ru.procoins.reborn.domain.model.SyncReport
+import ru.procoins.reborn.domain.model.IconStyle
 import ru.procoins.reborn.domain.model.TransactionKind
 import ru.procoins.reborn.domain.repository.AppLockRepository
+import ru.procoins.reborn.domain.repository.AuthRepository
 import ru.procoins.reborn.domain.repository.SyncRepository
 import ru.procoins.reborn.domain.usecase.LedgerSnapshot
 import ru.procoins.reborn.domain.usecase.LedgerSnapshotCache
+import ru.procoins.reborn.ui.model.AccountIconUi
 import ru.procoins.reborn.ui.model.TransactionRowUi
 
 /** Строка операции для Compose-тестов: только значимые поля, остальное — разумные дефолты. */
@@ -74,9 +80,11 @@ internal fun uiAccount(
     id: String = "a1",
     name: String = "Карта",
     rawType: String = "purse",
-    color: String = "#3F51B5",
+    color: String = "",
     currency: String = "RUB",
     icon: String = "a1",
+    subtype: String = "card",
+    showInReport: Boolean = true,
 ): Category = Category(
     id = id,
     name = name,
@@ -84,6 +92,14 @@ internal fun uiAccount(
     color = color,
     currency = currency,
     icon = icon,
+    subtype = subtype,
+    showInReport = showInReport,
+)
+
+/** Иконки счёта для Compose-тестов: Material-иконки справочника tb_icon. */
+internal fun uiAccountIcons(): List<AccountIconUi> = listOf(
+    AccountIconUi("a1", "CreditCard", IconStyle.Outlined, "Банковская карта"),
+    AccountIconUi("icon-bank", "AccountBalance", IconStyle.Outlined, "Банковский счёт"),
 )
 
 /** Пустая карточка счёта; дни и операции добавляет сам тест. */
@@ -117,26 +133,75 @@ internal fun uiAccountDay(
 
 /** Фейковый HTTP-слой синхронизации: без сети, результат задаёт тест. */
 internal class FakeSyncRepository(
-    var loginResult: ApiResult<Unit> = ApiResult.Ok(Unit),
     var syncResult: ApiResult<SyncReport> = ApiResult.Ok(SyncReport(0, 0, 0, 0L)),
 ) : SyncRepository {
 
-    var logins = 0
     var syncs = 0
-    var logouts = 0
-
-    override suspend fun login(email: String, password: String): ApiResult<Unit> {
-        logins++
-        return loginResult
-    }
 
     override suspend fun sync(): ApiResult<SyncReport> {
         syncs++
         return syncResult
     }
+}
+
+/** Фейковый порт аутентификации: сеть не нужна, аргументы последнего вызова видны тесту. */
+internal class FakeAuthRepository(
+    var loginResult: ApiResult<Unit> = ApiResult.Ok(Unit),
+    var registerResult: ApiResult<Unit> = ApiResult.Ok(Unit),
+    var refreshResult: ApiResult<Unit> = ApiResult.Ok(Unit),
+    var subscriptionResult: ApiResult<Unit> = ApiResult.Ok(Unit),
+) : AuthRepository {
+
+    var logins = 0
+    var registers = 0
+    var refreshes = 0
+    var subscriptions = 0
+    var logouts = 0
+    var lastEmail = ""
+    var lastPassword = ""
+    var lastPasswordConfirm = ""
+    var lastRegisterName: String? = null
+    private val subscriptionFlow = MutableStateFlow<Subscription?>(null)
+
+    override val subscription: Flow<Subscription?> = subscriptionFlow
+
+    override suspend fun register(
+        email: String,
+        password: String,
+        passwordConfirm: String,
+        name: String?,
+    ): ApiResult<Unit> {
+        registers++
+        lastEmail = email
+        lastPassword = password
+        lastPasswordConfirm = passwordConfirm
+        lastRegisterName = name
+        return registerResult
+    }
+
+    override suspend fun login(email: String, password: String): ApiResult<Unit> {
+        logins++
+        lastEmail = email
+        lastPassword = password
+        return loginResult
+    }
+
+    override suspend fun refresh(): ApiResult<Unit> {
+        refreshes++
+        return refreshResult
+    }
+
+    override suspend fun loadSubscription(): ApiResult<Unit> {
+        subscriptions++
+        if (subscriptionResult is ApiResult.Ok) {
+            subscriptionFlow.value = Subscription.free()
+        }
+        return subscriptionResult
+    }
 
     override suspend fun logout() {
         logouts++
+        subscriptionFlow.value = null
     }
 }
 
@@ -171,7 +236,12 @@ internal class FakeAppLockRepository(
 
 /** Сессия для тестов AppRoot без DataStore. */
 internal fun uiSession(email: String = "user@example.com"): Session =
-    Session(uid = "u1", ssid = "ssid", sspc = "sspc", email = email)
+    Session(
+        userId = "u1",
+        email = email,
+        token = "token",
+        expiresAt = Long.MAX_VALUE,
+    )
 /** Пустой снимок базы без Room: версия растёт только при invalidate от фейкового синка. */
 internal fun testSnapshotCache(): LedgerSnapshotCache = LedgerSnapshotCache(
     load = {

@@ -4,17 +4,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Суточная квота проверок чека у провайдера.
- *
- * Бесплатный тариф proverkacheka — 15 запросов в сутки. Своих лимитов API не отдаёт
- * (в ответе нет ни остатка, ни заголовков), поэтому счётчик ведётся локально.
- * Сутки считаются по Москве, как у провайдера: иначе на телефоне в другом поясе
- * локальный счётчик и реальный лимит разъезжались бы на несколько часов.
+ * Суточная квота проверок чека. Лимит, использованное число и момент сброса приходят
+ * с сервера отдельным запросом квоты; приложение хранит последний ответ как подсказку
+ * для настроек и не считает запросы само.
  */
 data class ReceiptQuota(
     val limit: Int,
     val used: Int,
-    /** Момент, когда провайдер обнулит счётчик. */
+    /** Момент, когда сервер обнулит счётчик. */
     val resetsAt: Instant,
     /** Время последнего ответа API; `null`, пока запросов не было. */
     val checkedAt: Instant?,
@@ -38,8 +35,6 @@ object ReceiptQuotaDay {
 
     val ZONE: ZoneId = ZoneId.of("Europe/Moscow")
 
-    fun key(at: Instant): String = at.atZone(ZONE).toLocalDate().toString()
-
     /**
      * `LocalDate.ofInstant` — API 34, а `minSdk` проекта 26: на Android 8.0–13 вызов падал бы
      * `NoSuchMethodError` при открытии настроек и формы. `atZone(...).toLocalDate()` есть с 26
@@ -50,20 +45,21 @@ object ReceiptQuotaDay {
 }
 
 /**
- * Пересчёт сохранённого счётчика на момент [now]: если сутки сменились, остаток обнуляется.
- * Чистая функция — проверяется тестом без DataStore и без сети.
+ * Пересчёт последней известной квоты на момент [now]: после [resetsAt] счётчик начинается
+ * с нуля, а следующие сутки снова заканчиваются в московскую полночь. Чистая функция —
+ * проверяется тестом без DataStore и без сети.
  */
 fun receiptQuotaAt(
     limit: Int,
-    demo: Boolean,
-    savedDay: String?,
-    savedUsed: Int,
+    used: Int,
+    resetsAt: Instant?,
     checkedAt: Long?,
     now: Instant,
+    demo: Boolean = false,
 ): ReceiptQuota = ReceiptQuota(
     limit = limit,
-    used = if (savedDay == ReceiptQuotaDay.key(now)) savedUsed else 0,
-    resetsAt = ReceiptQuotaDay.resetsAt(now),
+    used = if (resetsAt != null && now >= resetsAt) 0 else used,
+    resetsAt = resetsAt?.takeIf { now < it } ?: ReceiptQuotaDay.resetsAt(now),
     checkedAt = checkedAt?.let(Instant::ofEpochMilli),
     demo = demo,
 )

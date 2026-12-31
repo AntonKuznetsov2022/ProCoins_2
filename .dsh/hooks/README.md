@@ -10,9 +10,9 @@
 | `Stop` | `flag-stop-quick-check.py` | Если была правка кода — `dev/tools/quick-check.sh`. Красный контур блокирует остановку (ещё один ход модели), не больше двух раз за сессию. |
 
 Движок правил — Gradle (`checkRules`, таблица `dev/checks/ui-duplication-signatures.json`).
-На Linux PowerShell нет. Windows: `flag-ui-duplication-on-edit.ps1` и
-`scan-ui-duplication.ps1` (тот же JSON сигнатур). Аудит копипаста — `./gradlew cpdAudit`,
-не отдельный скрипт.
+На Linux PowerShell нет. Windows: `flag-ui-duplication-on-edit.ps1` (`gradlew.bat checkRules
+-PrulesPath`) и `scan-ui-duplication.ps1` (`gradlew.bat scanUiDuplication`) — тонкие обёртки,
+своих регулярок нет (§2). Аудит копипаста — `./gradlew cpdAudit`, не отдельный скрипт.
 
 Фикстуры: `dev/checks/fixtures/rules/`, `dev/checks/fixtures/ui-duplication/`.
 

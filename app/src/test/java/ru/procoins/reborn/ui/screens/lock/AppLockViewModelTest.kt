@@ -22,15 +22,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import ru.procoins.reborn.R
 import ru.procoins.reborn.domain.FakeAppLockRepository
 import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.AppLockSettings
 import ru.procoins.reborn.domain.model.AppLockSession
 import ru.procoins.reborn.domain.model.PinHasher
 import ru.procoins.reborn.domain.model.Session
-import ru.procoins.reborn.domain.model.SyncReport
 import ru.procoins.reborn.domain.model.ThemeMode
-import ru.procoins.reborn.domain.repository.AutoSyncScheduler
 import ru.procoins.reborn.domain.repository.BiometricStatus
 import ru.procoins.reborn.domain.repository.SessionRepository
 import ru.procoins.reborn.domain.repository.SyncRepository
@@ -40,10 +39,11 @@ import ru.procoins.reborn.domain.usecase.LedgerSnapshotCache
 import ru.procoins.reborn.domain.usecase.LogoutUseCase
 import ru.procoins.reborn.domain.usecase.ObserveAppLockUseCase
 import ru.procoins.reborn.domain.usecase.PrepareAfterUnlockUseCase
-import ru.procoins.reborn.domain.usecase.SyncOnEntryUseCase
-import ru.procoins.reborn.domain.usecase.SynchronizeUseCase
 import ru.procoins.reborn.domain.usecase.UnlockSessionUseCase
 import ru.procoins.reborn.domain.usecase.VerifyPinUseCase
+import ru.procoins.reborn.ui.FakeAuthRepository
+import ru.procoins.reborn.ui.components.REJECT_ANIMATION_MILLIS
+import ru.procoins.reborn.ui.model.UiText
 import ru.procoins.reborn.ui.components.UNLOCK_ANIMATION_MILLIS
 
 /**
@@ -92,7 +92,7 @@ class AppLockViewModelTest {
     fun `верный код не разблокирует, пока данные не готовы`() = runTest(dispatcher) {
         val harness = Harness(pin = "1234", scope = backgroundScope)
         advanceUntilIdle()
-        harness.sync.hold()
+        harness.holdSnapshot()
 
         harness.digits("1234")
         runCurrent()
@@ -102,7 +102,7 @@ class AppLockViewModelTest {
         assertEquals("", harness.state().entered)
         assertFalse(harness.session.unlocked.value)
 
-        harness.sync.release()
+        harness.releaseSnapshot()
         advanceUntilIdle()
 
         assertEquals(1, harness.snapshotLoads)
@@ -129,20 +129,6 @@ class AppLockViewModelTest {
     }
 
     @Test
-    fun `вход синхронизируется один раз за процесс`() = runTest(dispatcher) {
-        val harness = Harness(pin = "1234", scope = backgroundScope)
-        advanceUntilIdle()
-
-        harness.digits("1234")
-        advanceUntilIdle()
-        harness.viewModel.handleEvent(AppLockUiEvent.BiometricSucceeded)
-        advanceUntilIdle()
-
-        assertEquals(1, harness.sync.calls)
-        assertTrue(harness.session.unlocked.value)
-    }
-
-    @Test
     fun `неверный код показывает остаток попыток и очищает ввод`() = runTest(dispatcher) {
         val harness = Harness(pin = "1234", scope = backgroundScope)
         advanceUntilIdle()
@@ -152,8 +138,35 @@ class AppLockViewModelTest {
 
         assertFalse(harness.session.unlocked.value)
         assertEquals("", harness.state().entered)
-        assertEquals(4, harness.state().attemptsLeft)
+        assertEquals(UiText.Res(R.string.lock_error_wrong, listOf(4)), harness.state().error)
+    }
+
+    @Test
+    fun `неверный код держит точки до конца анимации и не пускает ввод`() = runTest(dispatcher) {
+        val harness = Harness(pin = "1234", scope = backgroundScope)
+        advanceUntilIdle()
+
+        harness.digits("1111")
+        runCurrent()
+
+        assertTrue(harness.state().rejected)
+        assertEquals("1111", harness.state().entered)
         assertNotNull(harness.state().error)
+
+        // Красные точки ещё на экране — новая цифра не меняет ввод.
+        harness.digits("1")
+        assertEquals("1111", harness.state().entered)
+
+        advanceTimeBy(REJECT_ANIMATION_MILLIS - 1L)
+        runCurrent()
+        assertTrue(harness.state().rejected)
+        assertEquals("1111", harness.state().entered)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertFalse(harness.state().rejected)
+        assertEquals("", harness.state().entered)
+        assertEquals(UiText.Res(R.string.lock_error_wrong, listOf(4)), harness.state().error)
     }
 
     @Test
@@ -163,6 +176,7 @@ class AppLockViewModelTest {
 
         repeat(5) {
             harness.digits("1111")
+            advanceTimeBy(REJECT_ANIMATION_MILLIS.toLong())
             runCurrent()
         }
 
@@ -178,6 +192,7 @@ class AppLockViewModelTest {
         advanceUntilIdle()
         repeat(5) {
             harness.digits("1111")
+            advanceTimeBy(REJECT_ANIMATION_MILLIS.toLong())
             runCurrent()
         }
         assertTrue(harness.state().cooldownSeconds > 0)
@@ -195,7 +210,7 @@ class AppLockViewModelTest {
     fun `успешный отпечаток сначала готовит данные, потом разблокирует`() = runTest(dispatcher) {
         val harness = Harness(pin = "1234", scope = backgroundScope, biometricAvailable = true)
         advanceUntilIdle()
-        harness.sync.hold()
+        harness.holdSnapshot()
 
         harness.viewModel.handleEvent(AppLockUiEvent.BiometricSucceeded)
         runCurrent()
@@ -203,7 +218,7 @@ class AppLockViewModelTest {
         assertTrue(harness.state().unlocking)
         assertFalse(harness.session.unlocked.value)
 
-        harness.sync.release()
+        harness.releaseSnapshot()
         advanceUntilIdle()
 
         assertTrue(harness.session.unlocked.value)
@@ -214,7 +229,7 @@ class AppLockViewModelTest {
     fun `пока готовим данные, ввод игнорируется`() = runTest(dispatcher) {
         val harness = Harness(pin = "1234", scope = backgroundScope, biometricAvailable = true)
         advanceUntilIdle()
-        harness.sync.hold()
+        harness.holdSnapshot()
 
         harness.viewModel.handleEvent(AppLockUiEvent.BiometricSucceeded)
         runCurrent()
@@ -246,7 +261,7 @@ class AppLockViewModelTest {
         harness.viewModel.handleEvent(AppLockUiEvent.ForgotPin)
         advanceUntilIdle()
 
-        assertTrue(harness.logout.sync.loggedOut)
+        assertEquals(1, harness.logout.auth.logouts)
         assertFalse(harness.appLock.current().hasPin)
     }
 
@@ -267,12 +282,21 @@ class AppLockViewModelTest {
             )
         )
         val logout = FakeLogout()
-        val sync = StubSync()
+        private var snapshotGate: CompletableDeferred<Unit>? = null
         var snapshotLoads = 0
             private set
 
+        fun holdSnapshot() {
+            snapshotGate = CompletableDeferred()
+        }
+
+        fun releaseSnapshot() {
+            snapshotGate?.complete(Unit)
+        }
+
         private val snapshotCache = LedgerSnapshotCache(
             load = {
+                snapshotGate?.await()
                 snapshotLoads++
                 LedgerSnapshot(
                     transactions = emptyList(),
@@ -288,13 +312,9 @@ class AppLockViewModelTest {
         val viewModel = AppLockViewModel(
             observeAppLock = ObserveAppLockUseCase(appLock),
             verifyPin = VerifyPinUseCase(appLock),
-            prepareAfterUnlock = PrepareAfterUnlockUseCase(
-                syncOnEntry = SyncOnEntryUseCase(SynchronizeUseCase(sync)),
-                snapshotCache = snapshotCache,
-                scope = scope,
-            ),
+            prepareAfterUnlock = PrepareAfterUnlockUseCase(snapshotCache = snapshotCache),
             unlockSession = UnlockSessionUseCase(session),
-            logout = LogoutUseCase(logout.sync, logout.session, logout.scheduler, appLock),
+            logout = LogoutUseCase(logout.auth, logout.session, appLock),
             checkBiometricAvailability = CheckBiometricAvailabilityUseCase(
                 { if (biometricAvailable) BiometricStatus.Available else BiometricStatus.NoHardware },
                 dispatcher,
@@ -314,46 +334,16 @@ class AppLockViewModelTest {
     }
 
     private class FakeLogout {
-        val sync = StubSync()
+        val auth = FakeAuthRepository()
         val session = StubSession()
-        val scheduler = object : AutoSyncScheduler {
-            override fun setEnabled(enabled: Boolean) = Unit
-        }
-    }
-
-    private class StubSync : SyncRepository {
-        var loggedOut = false
-        var calls = 0
-            private set
-        private var gate: CompletableDeferred<Unit>? = null
-
-        /** Держит синк открытым, пока тест не отпустит: проверяем состояние «готовим данные». */
-        fun hold() {
-            gate = CompletableDeferred()
-        }
-
-        fun release() {
-            gate?.complete(Unit)
-        }
-
-        override suspend fun login(email: String, password: String): ApiResult<Unit> = ApiResult.Ok(Unit)
-
-        override suspend fun sync(): ApiResult<SyncReport> {
-            calls++
-            gate?.await()
-            return ApiResult.Ok(SyncReport(0, 0, 0, 0))
-        }
-
-        override suspend fun logout() {
-            loggedOut = true
-        }
     }
 
     private class StubSession : SessionRepository {
-        private val sessionFlow = MutableStateFlow<Session?>(Session("u1", "s1", "", "a@b.c"))
+        private val sessionFlow = MutableStateFlow<Session?>(
+            Session("u1", "a@b.c", "token", Long.MAX_VALUE)
+        )
         override val session: Flow<Session?> = sessionFlow
         override val lastSyncAt: Flow<Long?> = MutableStateFlow(null)
-        override val autoSync: Flow<Boolean> = MutableStateFlow(true)
         override val themeMode: Flow<ThemeMode> = MutableStateFlow(ThemeMode.System)
 
         override suspend fun currentSession(): Session? = sessionFlow.value
@@ -367,8 +357,6 @@ class AppLockViewModelTest {
         }
 
         override suspend fun markSynced(at: Long) = Unit
-
-        override suspend fun setAutoSync(enabled: Boolean) = Unit
 
         override suspend fun setThemeMode(mode: ThemeMode) = Unit
 

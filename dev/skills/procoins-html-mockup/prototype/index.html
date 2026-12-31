@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ProCoins 2 — кликабельный HTML-макет 1:1</title>
+<title>GoPinkMoney — кликабельный HTML-макет 1:1</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <aside class="panel">
-  <h1>ProCoins 2 · HTML-макет</h1>
+  <h1>GoPinkMoney · HTML-макет</h1>
   <p class="sub">Кликабельный прототип 1:1 с приложением: токены <code>Theme.kt</code>, типографика <code>Type.kt</code>, геометрия <code>dimens.xml</code>, строки <code>strings.xml</code>, иконки Material Icons и лист ProCoins. Эталоны — @Preview-рендеры от 16.12.2026. Прототип отдельный: код приложения не изменяется.</p>
   <h2>Экран</h2>
   <div id="panel-nav"></div>
@@ -22,12 +22,13 @@
   </div>
   <h2>Подсказки</h2>
   <div class="legend">
-    <b>Демо-данные:</b> вход — <code>demo@procoins.ru</code> / <code>secret</code>; код блокировки — <code>1234</code>; кнопка «Сканировать QR чека» прикрепляет демо-чек с двумя позициями.<br><br>
-    <b>Быстрый ввод:</b> три секции «Поступления → Счета → Расходы»; поступления и счета листаются по 4 плитки, расходы — по 8 (2 яруса), точки под блоками; кольца поступлений/счетов светлые, дуга — только у расходов; у статьи с бюджетом под суммой серая строка «бюджет / процент». Тап по поступлению — форма дохода; тап по счёту — выбор счёта (подсветка) и шторка счёта; тап по статье — форма расхода (с выбранным счётом или без); «Отмена» снимает выбор. Жест: поступление → счёт — доход, счёт → статья — расход, счёт → счёт — перевод.<br><br>
+    <b>Демо-данные:</b> вход — <code>demo@gopinkmoney.ru</code> / <code>secret</code>; код блокировки — <code>1234</code>; кнопка «Сканировать QR чека» прикрепляет демо-чек с двумя позициями.<br><br>
+    <b>Быстрый ввод:</b> три секции «Поступления → Счета → Расходы»; поступления и счета листаются по 4 плитки, расходы — по 8 (2 яруса), точки под блоками; кольца поступлений/счетов светлые, дуга — только у расходов; у статьи с бюджетом под суммой серая строка «бюджет / процент». В конце каждого блока — пунктирная плитка «+»: открывает отдельный экран новой статьи или счёта; пустая доска показывает те же три блока с плюсами (без подсказок). Тап по поступлению — форма дохода; тап по счёту — выбор счёта (подсветка) и шторка счёта; тап по статье — форма расхода (с выбранным счётом или без); «Отмена» снимает выбор. Жест: поступление → счёт — доход, счёт → статья — расход, счёт → счёт — перевод.<br><br>
     <b>Операции:</b> лента месяцев (тап/свайп), поиск, фильтры, календарь в шапке; тап по дню — шторка дня, тап по строке — шторка операции («Изменить», «Копировать», «Удалить»).<br><br>
     <b>Форма:</b> смена вида, выбор полей, дата, чек и позиции, метки, сохранение; правка из шторки операции и из покупки.<br><br>
     <b>Переходы:</b> форма и создание кода въезжают справа за 240 мс (FastOutSlowIn), вкладки — без анимации, тулбар скрывается fade + scale 150 мс, шторки выезжают снизу.<br><br>
-    <b>Тема:</b> «Как в системе» в прототипе = светлая; «Светлая»/«Тёмная» и кнопки панели переключают обе схемы Theme.kt.
+    <b>Тема:</b> «Как в системе» в прототипе = светлая; «Светлая»/«Тёмная» и кнопки панели переключают обе схемы Theme.kt.<br><br>
+    <b>Инвестиции:</b> «Настройки» → «Инвестиции» — экран открывается сразу под общей сессией приложения, отдельного входа нет. Внутри — «Бумаги», «Курс валюты» и «Операции»; тап по бумаге открывает карточку в нижней шторке, в «Операциях» работают создание, правка и удаление.
   </div>
 </aside>
 
@@ -47,7 +48,7 @@
       <!-- ===== Бюджет (вкладка 1) ===== -->
       <section class="screen" id="scr-budget">
         <header class="topbar tabbar">
-          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="ttl"><div class="t brand">GoPinkMoney</div></div>
           <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
         </header>
         <div class="content tab budget" id="bud-content"></div>
@@ -56,7 +57,7 @@
       <!-- ===== Быстрый ввод (главная вкладка) ===== -->
       <section class="screen" id="scr-quickadd">
         <header class="topbar tabbar">
-          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="ttl"><div class="t brand">GoPinkMoney</div></div>
           <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
         </header>
         <div class="content quick" id="qa-content"></div>
@@ -65,7 +66,7 @@
       <!-- ===== Операции ===== -->
       <section class="screen" id="scr-transactions">
         <header class="topbar tabbar">
-          <div class="ttl"><div class="t brand">ProCoins 2</div><div class="s" id="tx-subtitle"></div></div>
+          <div class="ttl"><div class="t brand">GoPinkMoney</div></div>
           <div class="actions">
             <button class="icon-btn" id="tx-view-btn" data-act="tx-view-toggle" title="Календарь"></button>
             <button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button>
@@ -81,7 +82,7 @@
       <!-- ===== Счета (вкладка — экран-заглушка, наполнение отдельной задачей) ===== -->
       <section class="screen" id="scr-accounts">
         <header class="topbar tabbar">
-          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="ttl"><div class="t brand">GoPinkMoney</div></div>
           <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
         </header>
         <div class="content tab" id="acc-content"></div>
@@ -90,7 +91,7 @@
       <!-- ===== Аналитика ===== -->
       <section class="screen" id="scr-analytics">
         <header class="topbar tabbar">
-          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="ttl"><div class="t brand">GoPinkMoney</div></div>
           <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
         </header>
         <div class="content tab" id="an-content"></div>
@@ -99,7 +100,7 @@
       <!-- ===== Планы ===== -->
       <section class="screen" id="scr-planning">
         <header class="topbar tabbar">
-          <div class="ttl"><div class="t brand">ProCoins 2</div></div>
+          <div class="ttl"><div class="t brand">GoPinkMoney</div></div>
           <div class="actions"><button class="icon-btn" data-act="open-notifications" data-icon="notifications" title="Уведомления"></button><button class="avatar-btn" data-act="open-settings" title="Настройки"><span class="avatar-top">A</span></button></div>
         </header>
         <div class="content tab" id="pl-content"></div>
@@ -133,10 +134,65 @@
         <div class="content form" id="form-content"></div>
       </section>
 
+      <!-- ===== Новый расход / поступление (дочерний экран) ===== -->
+      <section class="screen" id="scr-new-category">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="newcat-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t" id="newcat-title">Новый расход</div></div>
+        </header>
+        <div class="content form" id="newcat-content"></div>
+      </section>
+
+      <!-- ===== Новый счёт (дочерний экран) ===== -->
+      <section class="screen" id="scr-new-account">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="newacct-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t">Новый счёт</div></div>
+        </header>
+        <div class="content form" id="newacct-content"></div>
+      </section>
+
+      <!-- ===== Правка счёта (дочерний экран, отдельный от шторки) ===== -->
+      <section class="screen" id="scr-account-edit">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="acct-edit-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t">Редактировать счёт</div></div>
+        </header>
+        <div class="content form" id="acct-edit-content"></div>
+      </section>
+
+      <!-- ===== Инвестиции (дочерний экран из настроек) ===== -->
+      <section class="screen" id="scr-investments">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="invest-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t">Инвестиции</div></div>
+        </header>
+        <div class="content invest" id="invest-content"></div>
+      </section>
+
+      <!-- ===== Форма инвестиционной операции ===== -->
+      <section class="screen" id="scr-invest-form">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="invest-form-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t" id="invest-form-title">Новая операция</div></div>
+          <div class="actions" id="invest-form-actions"></div>
+        </header>
+        <div class="content form" id="invest-form-content"></div>
+      </section>
+
       <!-- ===== Вход ===== -->
       <section class="screen" id="scr-login">
-        <header class="topbar"><div class="ttl"><div class="t">ProCoins 2</div></div></header>
-        <div class="content login" id="login-content"></div>
+        <header class="topbar"><div class="ttl"><div class="t">GoPinkMoney</div></div></header>
+        <div class="content login centered" id="login-content"></div>
+      </section>
+
+      <!-- ===== Регистрация ===== -->
+      <section class="screen" id="scr-register">
+        <header class="topbar has-back">
+          <button class="icon-btn" data-act="register-back" data-icon="arrow_back" title="Назад"></button>
+          <div class="ttl"><div class="t">Регистрация</div></div>
+        </header>
+        <div class="content login" id="register-content"></div>
       </section>
 
       <!-- ===== Замок ===== -->
@@ -147,6 +203,7 @@
       <!-- ===== Создание кода ===== -->
       <section class="screen" id="scr-pinsetup">
         <button class="icon-btn pin-back" data-act="pin-back" data-icon="arrow_back" title="Назад"></button>
+        <button class="btn text pin-skip" id="pinsetup-skip" data-act="pinsetup-skip">Пропустить</button>
         <div class="pin-wrap" id="pinsetup-content"></div>
       </section>
 
@@ -169,7 +226,6 @@
         <div class="sheet-handle"></div>
         <div class="sheet-body" id="sheet-body"></div>
       </div>
-      <div class="menu-pop hidden" id="menu-pop"></div>
       <div class="dialog-scrim" id="dialog-scrim"><div class="dialog" id="dialog-box"></div></div>
       <div class="snackbar" id="snackbar"></div>
       <div class="gesture"></div>
@@ -178,6 +234,7 @@
 </main>
 
 <script src="icons-data.js"></script>
+<script src="tb-icons.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Собирает prototype/preview.png (16 состояний, 4x4) из снимков capture-preview.js."""
+"""Собирает prototype/preview.png (28 состояний) из снимков capture-preview.js."""
 import argparse
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 NAMES = ["01-quickadd", "02-transactions", "03-calendar", "04-analytics",
          "05-planning", "06-settings", "07-form", "08-login", "09-lock",
-         "10-pinsetup", "11-account", "12-tx-sheet", "13-budget",
-         "14-budget-empty", "15-notifications", "16-accounts"]
+         "10-pinsetup", "11-account", "11-account-edit", "12-tx-sheet", "13-budget",
+         "14-budget-empty", "15-notifications", "16-accounts", "17-invest-securities",
+         "18-invest-stock", "19-invest-bond", "20-invest-rates", "21-invest-ops", "22-invest-form", "23-invest-error",
+         "24-invest-ops-empty", "25-register", "26-register-error", "27-pinsetup-after-login"]
 
 def main():
     ap = argparse.ArgumentParser()
@@ -23,7 +25,7 @@ def main():
     d = ImageDraw.Draw(canvas)
     def font(name, size):
         return ImageFont.truetype(str(proto / "fonts" / name), size)
-    d.text((m, 28), "ProCoins 2 · HTML-макет 1:1 (16 состояний, светлая тема)", font=font("roboto_bold.ttf", 34), fill=(242, 246, 250))
+    d.text((m, 28), "GoPinkMoney · HTML-макет 1:1 (%d состояний, светлая тема)" % len(imgs), font=font("roboto_bold.ttf", 34), fill=(242, 246, 250))
     d.text((m, 66), "шапка 56 dp / titleLarge 22-28 · бюджет · пустые уведомления · состояния с подсказками · синхронизация с @Preview", font=font("roboto_regular.ttf", 16), fill=(149, 167, 183))
     for i, im in enumerate(imgs):
         r, c = divmod(i, cols)

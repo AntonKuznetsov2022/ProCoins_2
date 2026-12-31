@@ -1,7 +1,7 @@
-# Вайб-кодинг на Kotlin/Android и путь ProCoins 2 в промышленную разработку
+# Вайб-кодинг на Kotlin/Android и путь GoPinkMoney в промышленную разработку
 
 **Дата:** 13 декабря 2026 г.
-**Метод:** обзор публичных источников (Google, DORA, Stack Overflow, JetBrains, отраслевые статьи) и аудит репозитория ProCoins 2: `dev/AGENTS.md`, `dev/APK.md`, `build.gradle.kts`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, манифест, тесты, `app/schemas`, собранный release-APK.
+**Метод:** обзор публичных источников (Google, DORA, Stack Overflow, JetBrains, отраслевые статьи) и аудит репозитория GoPinkMoney: `dev/AGENTS.md`, `dev/APK.md`, `build.gradle.kts`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, манифест, тесты, `app/schemas`, собранный release-APK.
 
 ---
 
@@ -11,7 +11,7 @@
 2. **Данные отрезвляют.** DORA 2025: 90 % используют AI, но 30 % мало доверяют его коду, а высокая адопция связана и с ростом throughput, и с ростом нестабильности доставки. Stack Overflow 2025: 46 % не доверяют точности AI против 33 % доверяющих. State of Kotlin 2026: 93 % Kotlin-разработчиков используют AI-инструменты, но лишь 0,3 % пропускают сгенерированный код без проверки.
 3. **Google занял двойственную позицию.** Инструменты — максимально агентные (Agent Mode, Antigravity, Android CLI, 40+ сторонних агентов в Android Studio), а официальная позиция по качеству — осторожная: DORA, Android Bench 2.0 (лучшие модели проходят около 40 % длинных Android-задач), GSoC-гайд «не присылайте код, который не понимаете и не тестировали». Google прямо пишет, что ревью больших агентских изменений — отдельная проблема.
 4. **Требования Play на конец 2026:** targetSdk 36 с 31.08.2026, поддержка 16 KB page size с 01.02.2027, edge-to-edge и predictive back для targetSdk 35/36, Play App Signing, Data safety, Android Vitals, pre-launch report, staged rollout.
-5. **ProCoins 2 — сильный инженерный каркас, но не производственный контур.** Уже есть то, чего нет у большинства AI-проектов: 41 КБ нормативного `AGENTS.md`, 9 BRD, бюджет change-set, `checkRules` с проверкой цепочки миграций Room, 298 JVM-тестов без падений и пропусков, R8 + shrink, Baseline Profile, `allowBackup=false`, PBKDF2 с constant-time сравнением, 0 lint-ошибок и подтверждённая 16 KB-совместимость.
+5. **GoPinkMoney — сильный инженерный каркас, но не производственный контур.** Уже есть то, чего нет у большинства AI-проектов: 41 КБ нормативного `AGENTS.md`, 9 BRD, бюджет change-set, `checkRules` с проверкой цепочки миграций Room, 298 JVM-тестов без падений и пропусков, R8 + shrink, Baseline Profile, `allowBackup=false`, PBKDF2 с constant-time сравнением, 0 lint-ошибок и подтверждённая 16 KB-совместимость.
 6. **Чего не хватает:** автоматического CI, подписанного релиза с версионированием и Play-пайплайна, наблюдаемости crash/ANR, тестов на границах (Room-миграции, UI, устройство), устранения риска потери локальных правок при синхронизации и выноса токена чеков из APK. Архитектуру и домен переделывать не нужно — нужен «последний контур»: доставка, эксплуатация и проверка границ.
 
 **Оценка:** до состояния «промышленная разработка» — 4–6 недель сфокусированной работы (при одном разработчике и текущем темпе), из них первые 3–5 дней дают наибольший эффект.
@@ -89,7 +89,7 @@ Google Cloud отдельно объясняет [«What is vibe coding?»](http
 - **Google Engineering Practices** не делают скидки на авторство: «The primary purpose of code review is to make sure that the overall code health of Google's code base is improving over time» ([стандарт ревью](https://google.github.io/eng-practices/review/reviewer/standard.html)).
 - **GSoC AI guidance** формулирует жёстко: «Never submit pull requests that contain AI generated code that you do not fully understand and have not fully tested» ([документ](https://developers.google.com/open-source/gsoc/resources/ai_guidance)).
 - **CodeMender** (DeepMind, 06.10.2025) — пример того, что Google применяет AI и к безопасности кода, но это инструмент поиска и починки уязвимостей, а не замена ревью.
-- **Отдельного требования «помечать AI-код» в Play нет.** Политика AI-контента касается приложений, которые генерируют контент для пользователей, — ProCoins 2 к таким не относится (но отправка фото чеков третьей стороне — это тема Data safety).
+- **Отдельного требования «помечать AI-код» в Play нет.** Политика AI-контента касается приложений, которые генерируют контент для пользователей, — GoPinkMoney к таким не относится (но отправка фото чеков третьей стороне — это тема Data safety).
 
 ### 2.3 Требования Play/Android к production на конец 2026
 
@@ -107,7 +107,7 @@ Google Cloud отдельно объясняет [«What is vibe coding?»](http
 
 ---
 
-## 3. Аудит ProCoins 2
+## 3. Аудит GoPinkMoney
 
 ### 3.1 Что уже сделано на уровне мировой практики
 

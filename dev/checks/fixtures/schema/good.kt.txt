@@ -1,0 +1,17 @@
+// schemas: 1=entries(id) 2=entries(id,note)
+// expect: none
+abstract class AppDatabase {
+    companion object {
+        const val VERSION = 2
+    }
+}
+
+object AppMigrations {
+    private val V1_TO_V2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE entries ADD COLUMN `note` TEXT")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(V1_TO_V2)
+}

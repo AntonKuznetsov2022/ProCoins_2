@@ -2,10 +2,12 @@ package ru.procoins.reborn.domain.usecase
 
 import kotlin.math.round
 import kotlinx.coroutines.flow.Flow
+import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.CheckoutEntry
 import ru.procoins.reborn.domain.model.Receipt
 import ru.procoins.reborn.domain.model.ReceiptQuota
 import ru.procoins.reborn.domain.repository.ReceiptQuotaRepository
+import ru.procoins.reborn.domain.repository.ReceiptQuotaSource
 
 /**
  * Превращает позиции чека в строки разнесения: каждая позиция — отдельная строка формы
@@ -40,4 +42,23 @@ internal const val RECEIPT_TITLE_LIMIT = 120
 class ObserveReceiptQuotaUseCase(private val repository: ReceiptQuotaRepository) {
 
     operator fun invoke(): Flow<ReceiptQuota> = repository.observe()
+}
+
+/**
+ * Обновляет кэш квоты отдельным запросом `GET /v2/receipts/quota`. Проверка чека квоту
+ * больше не обновляет; запрос квоты провайдера не вызывает и строк в базе не создаёт.
+ */
+class RefreshReceiptQuotaUseCase(
+    private val source: ReceiptQuotaSource,
+    private val repository: ReceiptQuotaRepository,
+) {
+
+    suspend operator fun invoke(): ApiResult<ReceiptQuota> =
+        when (val result = source.fetch()) {
+            is ApiResult.Ok -> {
+                repository.save(result.value)
+                result
+            }
+            is ApiResult.Failure -> result
+        }
 }

@@ -1,6 +1,7 @@
 package ru.procoins.reborn.ui.screens.lock
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -50,7 +51,7 @@ import ru.procoins.reborn.ui.theme.AppType
 import ru.procoins.reborn.ui.theme.ProCoinsTheme
 
 /**
- * Создание кода: «Создайте код» → «Повторите код» (слайд) → системный диалог отпечатка.
+ * Создание кода: «Введите 4 цифры» → «Введите код ещё раз» (слайд) → системный диалог отпечатка.
  * Четыре цифры — автопереход, кнопки «Далее» нет.
  */
 @Composable
@@ -58,6 +59,7 @@ fun PinSetupScreen(
     onCancel: () -> Unit,
     onSaved: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkip: (() -> Unit)? = null,
 ) {
     val authenticator: BiometricAuthenticator? = rememberBiometricAuthenticator()
 
@@ -105,6 +107,7 @@ fun PinSetupScreen(
         onEvent = viewModel::handleEvent,
         onCancel = onCancel,
         modifier = modifier,
+        onSkip = onSkip,
     )
 }
 
@@ -114,31 +117,54 @@ fun PinSetupContent(
     onEvent: (PinSetupUiEvent) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkip: (() -> Unit)? = null,
 ) {
     val content = state as? PinSetupUiState.Content ?: return
     val context = LocalContext.current
+
+    // Системное «назад» на подтверждении ведёт себя как стрелка: возвращает к вводу
+    // с одной сброшенной цифрой, а не закрывает настройку кода.
+    BackHandler(enabled = content.step == PinSetupStep.Confirm && !content.saving) {
+        onEvent(PinSetupUiEvent.EditCode)
+    }
+    // После входа стрелки «Назад» нет: отказ от настройки — это «Пропустить».
+    BackHandler(enabled = content.step == PinSetupStep.Create && !content.saving && onSkip != null) {
+        onSkip?.invoke()
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
     ) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            IconButton(
-                onClick = {
-                    if (content.step == PinSetupStep.Confirm && !content.saving) {
-                        onEvent(PinSetupUiEvent.EditCode)
-                    } else {
-                        onCancel()
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(dimensionResource(R.dimen.space_sm))
-                    .testTag("pin_setup_action_back"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
+            if (onSkip == null) {
+                IconButton(
+                    onClick = {
+                        if (content.step == PinSetupStep.Confirm && !content.saving) {
+                            onEvent(PinSetupUiEvent.EditCode)
+                        } else {
+                            onCancel()
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(dimensionResource(R.dimen.space_sm))
+                        .testTag("pin_setup_action_back"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                    )
+                }
+            } else {
+                AppTextButton(
+                    text = stringResource(R.string.pin_setup_skip),
+                    onClick = onSkip,
+                    enabled = !content.saving,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(dimensionResource(R.dimen.space_sm))
+                        .testTag("pin_setup_action_skip"),
                 )
             }
 
@@ -166,15 +192,8 @@ fun PinSetupContent(
                             R.string.pin_setup_title_confirm
                         }
                     ),
-                    subtitle = stringResource(
-                        if (creating) {
-                            R.string.pin_setup_hint_create
-                        } else {
-                            R.string.pin_setup_hint_confirm
-                        }
-                    ),
                     entered = content.entered.length,
-                    total = PinCode.LENGTH,
+                    total = content.pinLength,
                     error = content.error?.resolve(context).orEmpty(),
                     onDigit = { onEvent(PinSetupUiEvent.Digit(it)) },
                     onBackspace = { onEvent(PinSetupUiEvent.Backspace) },
@@ -184,7 +203,6 @@ fun PinSetupContent(
                     keypadEnabled = !content.saving,
                     titleTag = "pin_setup_title",
                     footer = {
-                        Spacer(Modifier.height(dimensionResource(R.dimen.space_lg)))
                         if (content.saving) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator(
@@ -209,6 +227,34 @@ fun PinSetupContent(
                 )
             }
         }
+    }
+}
+
+@Preview(
+    name = "Pin setup · After login · Light",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "Pin setup · After login · Dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun PinSetupAfterLoginPreview() {
+    ProCoinsTheme {
+        PinSetupContent(
+            state = PinSetupUiState.Content(
+                step = PinSetupStep.Create,
+                entered = "",
+                pinLength = PinCode.LENGTH,
+                error = null,
+                saving = false,
+            ),
+            onEvent = {},
+            onCancel = {},
+            onSkip = {},
+        )
     }
 }
 

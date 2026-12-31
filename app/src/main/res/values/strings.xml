@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ProCoins 2</string>
+    <string name="app_name">GoPinkMoney</string>
 
     <!-- Cross-screen labels -->
     <string name="email_label">Email</string>
@@ -73,7 +73,6 @@
         <item>ноя</item>
         <item>дек</item>
     </string-array>
-    <string name="month_title">%1$s %2$d</string>
     <string name="day_title">%1$d %2$s</string>
     <string name="day_title_today">Сегодня, %1$s</string>
     <string name="day_title_yesterday">Вчера, %1$s</string>
@@ -94,7 +93,9 @@
     <string name="error_receipt_not_found">Чек не найден в базе ОФД. Проверьте QR или введите позиции вручную.</string>
     <string name="error_receipt_quota">Дневной лимит проверок чеков исчерпан (%1$d в сутки). Новые запросы станут доступны %2$s по Москве.</string>
     <string name="error_unexpected">Что-то пошло не так. Повторите попытку.</string>
-    <string name="error_login">Не удалось войти. Проверьте email и пароль.</string>
+    <string name="error_conflict">Данные изменены на другом устройстве — обновлено</string>
+    <string name="error_invalid_credentials">Неверный email или пароль</string>
+    <string name="error_rate_limited">Слишком много попыток. Повторите позже.</string>
     <string name="error_export">Не удалось выгрузить CSV.</string>
 
     <!-- Аналитика -->
@@ -103,31 +104,35 @@
 
     <!-- Карточка счёта -->
     <string name="account_sheet_untitled">Счёт</string>
+    <string name="account_edit_title">Редактировать счёт</string>
     <string name="account_sheet_name">Название</string>
     <string name="account_sheet_name_required">Введите название счёта</string>
+    <string name="account_sheet_kind">Тип счёта</string>
+    <string name="account_kind_cash">Наличные</string>
+    <string name="account_kind_card">Карта</string>
+    <string name="account_kind_bank">Банковский счёт</string>
+    <string name="account_kind_broker">Брокерский счёт</string>
+    <string name="account_kind_saving">Накопительный счёт</string>
+    <string name="account_kind_credit">Кредитный счёт</string>
+    <string name="account_kind_asset">Имущество</string>
+    <string name="account_kind_other">Другое</string>
     <string name="account_sheet_icon">Иконка</string>
-    <string name="account_sheet_icon_option">Иконка %1$s</string>
-    <string name="account_sheet_icon_and_color">Иконка и цвет</string>
-    <string name="account_sheet_color">Цвет</string>
     <string name="account_sheet_currency">Валюта</string>
     <string name="account_sheet_balance">Баланс текущего счета</string>
     <string name="account_sheet_balance_invalid">Введите корректный баланс</string>
     <string name="account_sheet_in_balance">Учитывать в балансе</string>
+    <string name="account_sheet_in_report">Учитывать в отчётах</string>
     <string name="account_sheet_recent">Последние операции</string>
     <string name="account_sheet_all_operations">Показать все операции</string>
     <string name="account_sheet_empty">За текущий месяц операций нет.</string>
     <string name="account_sheet_saved">Счёт сохранён — уйдёт на сервер при синхронизации</string>
-    <string name="account_color_green">Зелёный</string>
-    <string name="account_color_blue">Синий</string>
-    <string name="account_color_pink">Розовый</string>
-    <string name="account_color_amber">Жёлтый</string>
-    <string name="account_color_violet">Фиолетовый</string>
-    <string name="account_color_cyan">Голубой</string>
-    <string name="account_color_orange">Оранжевый</string>
-    <string name="account_color_slate">Серый</string>
+    <string name="account_default_mark">Сделать счётом по умолчанию: %1$s</string>
+    <string name="account_default_unmark">Снять счёт по умолчанию: %1$s</string>
+    <string name="account_default_selected">%1$s выбран по умолчанию</string>
+    <string name="account_default_cleared">%1$s перестал быть по умолчанию</string>
+    <string name="account_default_badge">По умолчанию: %1$s</string>
 
     <!-- Transactions -->
-    <string name="transactions_subtitle">%1$d за %2$s</string>
     <string name="transactions_search_hint">Поиск операций…</string>
     <string name="transactions_empty">Пока нет операций</string>
     <string name="transactions_empty_hint">Нажмите +, чтобы добавить первую операцию</string>
@@ -175,10 +180,10 @@
     <string name="transaction_split_deleted">Покупка удалена — уйдёт на сервер при синхронизации</string>
     <string name="transaction_edit_all">Изменить всё</string>
     <plurals name="transaction_split_parts">
-        <item quantity="one">%1$d статья</item>
-        <item quantity="few">%1$d статьи</item>
-        <item quantity="many">%1$d статей</item>
-        <item quantity="other">%1$d статьи</item>
+        <item quantity="one">%1$d категория</item>
+        <item quantity="few">%1$d категории</item>
+        <item quantity="many">%1$d категорий</item>
+        <item quantity="other">%1$d категории</item>
     </plurals>
     <!-- Analytics -->
     <string name="analytics_period_3">3 мес</string>
@@ -198,15 +203,11 @@
     <string name="settings_last_sync">Последняя синхронизация</string>
     <string name="settings_never_synced">ещё не было</string>
     <string name="settings_local_operations">Активных операций</string>
-    <string name="settings_auto_sync">Автосинхронизация</string>
-    <string name="settings_auto_sync_hint">Каждые 6 часов при наличии сети</string>
     <string name="settings_sync_now">Синхронизировать сейчас</string>
     <string name="settings_data">Данные</string>
     <string name="settings_export_csv">Выгрузить CSV</string>
     <string name="settings_csv_ready">CSV готов</string>
     <string name="settings_share_csv">Отправить CSV</string>
-    <string name="settings_compatibility">Совместимость</string>
-    <string name="settings_compatibility_body">Используется тот же протокол, что у официального приложения: POST procoins.ru/ru/api/android/api.php, вход user.login, синхронизация по тегу synchronization. Данные совместимы — можно пользоваться обоими приложениями.</string>
     <string name="settings_logout">Выйти из аккаунта</string>
     <string name="settings_logout_title">Выйти?</string>
     <string name="settings_logout_message">Локальная копия данных будет удалена. На сервере всё останется.</string>
@@ -219,12 +220,12 @@
     <string name="settings_receipt_quota_checked">Последний ответ API</string>
     <string name="settings_receipt_quota_never">ещё не было</string>
     <plurals name="settings_receipt_quota_hint_limit">
-        <item quantity="one">Лимит API — %1$d чек в сутки. Счётчик локальный, время берётся из ответа proverkacheka.</item>
-        <item quantity="few">Лимит API — %1$d чека в сутки. Счётчик локальный, время берётся из ответа proverkacheka.</item>
-        <item quantity="many">Лимит API — %1$d чеков в сутки. Счётчик локальный, время берётся из ответа proverkacheka.</item>
-        <item quantity="other">Лимит API — %1$d чека в сутки. Счётчик локальный, время берётся из ответа proverkacheka.</item>
+        <item quantity="one">Лимит проверок — %1$d чек в сутки.</item>
+        <item quantity="few">Лимит проверок — %1$d чека в сутки.</item>
+        <item quantity="many">Лимит проверок — %1$d чеков в сутки.</item>
+        <item quantity="other">Лимит проверок — %1$d чека в сутки.</item>
     </plurals>
-    <string name="settings_receipt_quota_demo">Демо-режим: токен не задан, сеть не используется и лимит не расходуется.</string>
+    <string name="settings_receipt_quota_demo">Демо-режим: сеть не используется и лимит не расходуется.</string>
 
     <!-- Appearance -->
     <string name="settings_appearance">Оформление</string>
@@ -251,19 +252,17 @@
     <string name="settings_pin_error_wrong">Неверный код</string>
 
     <!-- Pin setup (полноэкранный поток: создать → повторить → биометрия) -->
-    <string name="pin_setup_title_create">Создайте код</string>
-    <string name="pin_setup_title_confirm">Повторите код</string>
-    <string name="pin_setup_hint_create">4 цифры. Код хранится только на этом устройстве — на сервере его нет.</string>
-    <string name="pin_setup_hint_confirm">Введите тот же код ещё раз, чтобы не ошибиться</string>
+    <string name="pin_setup_title_create">Введите 4 цифры</string>
+    <string name="pin_setup_title_confirm">Введите код ещё раз</string>
     <string name="pin_setup_edit">Изменить код</string>
     <string name="pin_setup_saving">Сохраняем код…</string>
+    <string name="pin_setup_skip">Пропустить</string>
     <string name="pin_setup_biometric_title">Подключить отпечаток?</string>
     <string name="pin_setup_biometric_subtitle">Входите в приложение без ввода кода</string>
     <string name="pin_setup_biometric_skip">Не сейчас</string>
 
     <!-- Lock screen -->
     <string name="lock_title">Введите код</string>
-    <string name="lock_subtitle">Данные на этом устройстве защищены</string>
     <string name="lock_error_wrong">Неверный код. Осталось попыток: %1$d</string>
     <string name="lock_error_cooldown">Слишком много попыток. Подождите %1$d с</string>
     <string name="lock_error_biometric">Отпечаток не распознан. Введите код</string>
@@ -277,18 +276,22 @@
     <string name="lock_forgot_message">Код будет удалён, сеанс завершён. Данные на сервере останутся — войти можно будет по email и паролю.</string>
     <string name="lock_forgot_confirm">Сбросить и выйти</string>
 
-    <!-- Login -->
-    <string name="login_subtitle">Новый клиент с той же синхронизацией</string>
+    <!-- Login / registration -->
     <string name="login_password">Пароль</string>
     <string name="login_show_password">Показать пароль</string>
     <string name="login_hide_password">Скрыть пароль</string>
     <string name="login_submit">Войти</string>
-    <string name="login_or">или</string>
-    <string name="login_google">Подставить аккаунт Google</string>
-    <string name="login_google_accounts">Аккаунты Google</string>
-    <string name="login_no_accounts">На устройстве не найдено аккаунтов Google</string>
-    <string name="login_disclaimer">Вход выполняется в аккаунт procoins.ru. Кнопка Google только подставляет адрес почты — пароль от аккаунта ProCoins всё равно нужен.</string>
+    <string name="login_register">Зарегистрироваться</string>
     <string name="login_error_empty">Введите email и пароль</string>
+    <string name="register_title">Регистрация</string>
+    <string name="register_password_confirm">Повторите пароль</string>
+    <string name="register_name">Имя (необязательно)</string>
+    <string name="register_submit">Зарегистрироваться</string>
+    <string name="register_error_email_empty">Введите email</string>
+    <string name="register_error_email_invalid">Некорректный email</string>
+    <string name="register_error_email_taken">Email уже занят</string>
+    <string name="register_error_password_short">Пароль должен быть не короче 8 символов</string>
+    <string name="register_error_password_mismatch">Пароли не совпадают</string>
 
     <!-- Edit transaction -->
     <string name="edit_title_new">Новая операция</string>
@@ -299,27 +302,20 @@
     <string name="form_save_expense">Сохранить расход</string>
     <string name="form_save_income">Сохранить доход</string>
     <string name="form_save_transfer">Сохранить перевод</string>
-    <string name="form_transfer_from">Со счёта (из)</string>
-    <string name="form_transfer_to">На счёт (в)</string>
-    <string name="form_income_category">С категории</string>
-    <string name="form_income_account">На счёт</string>
-    <string name="form_expense_account">Со счёта</string>
-    <string name="form_expense_category">На категорию</string>
     <string name="form_description_placeholder">Необязательно</string>
-    <string name="form_balance_note">Перевод между своими счетами не меняет общий баланс.</string>
     <string name="form_date_long">%1$d %2$s %3$d</string>
     <string name="form_currency">Валюта</string>
-    <string name="form_currency_option">%1$s · %2$s</string>
+    <string name="form_sheet_destination">На счёт</string>
     <string name="form_currency_rub">Рубль</string>
     <string name="form_currency_usd">Доллар</string>
     <string name="form_currency_eur">Евро</string>
-    <string name="form_exchange_rate">Курс: 1 %1$s = %2$s</string>
-    <string name="form_rub_amount">В рублях: %1$s</string>
+    <string name="form_exchange_rate">1 %1$s = %2$s</string>
+    <string name="form_rub_amount">%1$s</string>
     <string name="edit_tags">Метки</string>
+    <string name="tag_remove">Убрать метку %1$s</string>
     <string name="edit_tags_none">Не выбрано</string>
     <string name="edit_tags_search">Поиск или новая метка</string>
     <string name="edit_tags_create">Создать метку «%1$s»</string>
-    <string name="edit_tags_no_matches">Ничего не найдено</string>
     <string name="edit_description">Комментарий</string>
     <string name="edit_error_amount">Введите сумму больше нуля</string>
     <string name="edit_error_category">Выберите категорию</string>
@@ -330,7 +326,6 @@
     <string name="edit_error_description">Комментарий слишком длинный</string>
 
     <!-- Покупка/расход: одна покупка, разнесённая по позициям -->
-    <string name="checkout_lines">Позиции</string>
     <string name="checkout_add_line">Добавить позицию</string>
     <string name="checkout_scan_qr">Сканировать QR чека</string>
     <string name="checkout_receipt">Чек от %1$s</string>
@@ -340,13 +335,11 @@
     <string name="checkout_receipt_unknown_shop">Магазин не указан</string>
     <string name="checkout_receipt_manual">Позиции получить не удалось — введите их вручную.</string>
     <string name="checkout_receipt_retry">Повторить</string>
-    <string name="checkout_receipt_demo">Демо-позиции: токен proverkacheka не задан (сборка без прокси).</string>
+    <string name="checkout_receipt_demo">Демо-позиции: сборка без проверки чеков на сервере.</string>
     <string name="checkout_receipt_clear">Убрать чек</string>
     <string name="checkout_receipt_mismatch">Сумма строк не совпадает с итогом чека — какая-то позиция пропущена.</string>
     <string name="checkout_qr_invalid">Это не QR чека ФНС. Нужен код с реквизитами fn, i и fp.</string>
-    <string name="checkout_line_category">Статья</string>
-    <string name="checkout_line_path">%1$s › %2$s</string>
-    <string name="checkout_line_other_category">Другая статья…</string>
+    <string name="checkout_line_other_category">Другая категория…</string>
     <string name="checkout_subcategory_none">Без подкатегории</string>
     <string name="checkout_scan_screen_title">Сканер чека</string>
     <string name="checkout_scan_title">Наведите камеру на QR-код чека</string>
@@ -383,8 +376,6 @@
     <string name="planning_target_done">Цель достигнута</string>
 
     <!-- Бюджет (вкладка 1) -->
-    <string name="budget_previous_month">Предыдущий месяц</string>
-    <string name="budget_next_month">Следующий месяц</string>
     <string name="budget_left">Осталось</string>
     <string name="budget_of_limit">из %1$s</string>
     <string name="budget_spent">Потрачено %1$s</string>
@@ -401,28 +392,84 @@
     <string name="budget_empty_hint">Создайте лимиты категорий — они соберутся в общий бюджет месяца.</string>
 
     <!-- Быстрый ввод: три секции «Поступления → Счета → Расходы» без счётчиков.
-         Плитки единые, 4 равные колонки одинакового размера: кольцо 44 → имя → значение.
-         Кольцо светлое; дуга заливки — только у расходов (потрачено/лимит, перерасход —
-         error и «+перерасход»). У статьи с бюджетом под суммой — серая строка
-         «сумма бюджета / процент выполнения». Поступления и счета листаются по 4 плитки (1 ярус),
-         расходы — по 8 (2 яруса), под блоками точки страниц. Подсказка — только при
-         выбранном счёте (текст + «Отмена»), текст «Потяните…» не показывается.
-         Длинные имена и значения усекаются, полные суммы — в contentDescription. -->
+         Плитки 4 равных колонок: кольцо 44 → имя → значение; у расходов с бюджетом —
+         ещё одна строка меты 10/12 «сумма бюджета / процент выполнения» (цвет onSurfaceVariant
+         с прозрачностью 80%), у поступлений и счетов её нет, поэтому плитка ниже и без
+         пустого слота внизу. Заголовка и месяца над доской нет. Кольцо светлое;
+         дуга заливки — только у расходов (потрачено/лимит, перерасход — error и
+         «+перерасход»). Поступления и счета листаются по 4 плитки (1 ярус), расходы —
+         по 8 (2 яруса), под блоками точки страниц. Выбора счёта тапом и подсказки нет:
+         пары создаются только перетаскиванием, тап по счёту — шторка счёта. Длинные
+         имена и значения усекаются, полные суммы — в contentDescription. -->
     <string name="quickadd_title">Быстрый ввод</string>
     <string name="quickadd_block_incomes">Поступления</string>
     <string name="quickadd_block_accounts">Счета</string>
     <string name="quickadd_block_expenses">Расходы</string>
-    <string name="quickadd_selected_account">Выбран счёт „%1$s“ — нажмите статью расхода</string>
     <string name="quickadd_coin_account_cd">Счёт %1$s, остаток %2$s</string>
     <string name="quickadd_coin_income_cd">Источник дохода %1$s, поступления %2$s</string>
     <string name="quickadd_tile_budget_meta">%1$s / %2$d%%</string>
-    <string name="quickadd_tile_expense_cd">Статья %1$s, потрачено %2$s</string>
-    <string name="quickadd_tile_expense_budget_cd">Статья %1$s, потрачено %2$s, бюджет %3$s, выполнено %4$d%%</string>
-    <string name="quickadd_tile_expense_over_cd">Статья %1$s, потрачено %2$s, перерасход %3$s</string>
-    <string name="quickadd_tile_expense_over_budget_cd">Статья %1$s, потрачено %2$s, перерасход %3$s, бюджет %4$s, выполнено %5$d%%</string>
-    <string name="quickadd_empty">Добавьте счёт и категории — доска быстрого ввода появится сама.</string>
-    <string name="quickadd_empty_hint">Счета и категории загружаются при синхронизации — проверьте её в «Настройках»</string>
-    <string name="quickadd_empty_incomes">Статей дохода пока нет.</string>
-    <string name="quickadd_empty_accounts">Счётов пока нет.</string>
-    <string name="quickadd_empty_expenses">Статей расходов пока нет.</string>
+    <string name="quickadd_tile_expense_cd">Категория %1$s, потрачено %2$s</string>
+    <string name="quickadd_tile_expense_budget_cd">Категория %1$s, потрачено %2$s, бюджет %3$s, выполнено %4$d%%</string>
+    <string name="quickadd_tile_expense_over_cd">Категория %1$s, потрачено %2$s, перерасход %3$s</string>
+    <string name="quickadd_tile_expense_over_budget_cd">Категория %1$s, потрачено %2$s, перерасход %3$s, бюджет %4$s, выполнено %5$d%%</string>
+    <string name="quickadd_add_income_cd">Добавить: новое поступление</string>
+    <string name="quickadd_add_account_cd">Добавить: новый счёт</string>
+    <string name="quickadd_add_expense_cd">Добавить: новый расход</string>
+    <string name="quickadd_create_expense_title">Новый расход</string>
+    <string name="quickadd_create_income_title">Новое поступление</string>
+    <string name="quickadd_create_account_title">Новый счёт</string>
+    <string name="quickadd_create_name_required">Введите название</string>
+
+    <!-- Инвестиции GoPinkMoney (BRD-10) -->
+    <string name="invest_title">Инвестиции</string>
+    <string name="invest_open">Открыть инвестиции</string>
+    <string name="invest_tab_securities">Бумаги</string>
+    <string name="invest_tab_rates">Курс валюты</string>
+    <string name="invest_tab_operations">Операции</string>
+    <string name="invest_search_hint">Поиск по тикеру или названию</string>
+    <string name="invest_filter_all">Все</string>
+    <string name="invest_filter_stock">Акции</string>
+    <string name="invest_filter_fund">Фонды</string>
+    <string name="invest_filter_bond">Облигации</string>
+    <string name="invest_filter_index">Индексы</string>
+    <string name="invest_type_stock">Акция</string>
+    <string name="invest_type_fund">Фонд</string>
+    <string name="invest_type_bond">Облигация</string>
+    <string name="invest_type_index">Индекс</string>
+    <string name="invest_type_other">Бумага</string>
+    <string name="invest_price">Цена</string>
+    <string name="invest_value">Значение</string>
+    <string name="invest_accrued">НКД</string>
+    <string name="invest_bond_type">Тип облигации</string>
+    <string name="invest_no_securities">Бумаг пока нет</string>
+    <string name="invest_no_rates">Курсов пока нет</string>
+    <string name="invest_search_empty">Ничего не найдено</string>
+    <string name="invest_operations_empty">Пока нет операций</string>
+    <string name="invest_add_operation">Добавить операцию</string>
+    <string name="invest_new_operation">Новая операция</string>
+    <string name="invest_edit_operation">Изменить операцию</string>
+    <string name="invest_field_security">Бумага</string>
+    <string name="invest_field_account">Счёт</string>
+    <string name="invest_field_qty">Количество</string>
+    <string name="invest_field_price">Цена</string>
+    <string name="invest_field_value">Сумма</string>
+    <string name="invest_field_time">Время</string>
+    <string name="invest_time_hint">ЧЧ:ММ</string>
+    <string name="invest_type_select_title">Выберите бумагу</string>
+    <string name="invest_op_buy">Покупка</string>
+    <string name="invest_op_sell">Продажа</string>
+    <string name="invest_op_dividend">Дивиденд</string>
+    <string name="invest_op_fee">Комиссия</string>
+    <string name="invest_saved">Операция сохранена</string>
+    <string name="invest_deleted">Операция удалена</string>
+    <string name="invest_delete_title">Удалить операцию?</string>
+    <string name="invest_delete_message">Операция будет помечена удалённой и уйдёт на сервер при синхронизации.</string>
+    <string name="invest_error_type">Выберите тип операции</string>
+    <string name="invest_error_security">Выберите бумагу</string>
+    <string name="invest_error_account">Укажите счёт</string>
+    <string name="invest_error_qty">Введите количество больше нуля</string>
+    <string name="invest_error_price">Введите цену больше нуля</string>
+    <string name="invest_error_value">Введите сумму больше нуля</string>
+    <string name="invest_error_date">Выберите дату</string>
+    <string name="invest_error_time">Введите время в формате ЧЧ:ММ</string>
 </resources>

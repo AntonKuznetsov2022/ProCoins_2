@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,12 +28,20 @@ import ru.procoins.reborn.ui.theme.AppType
 import ru.procoins.reborn.ui.theme.ProCoinsTheme
 
 /**
- * Каркас экранов ввода кода: замок, заголовок, подсказка, точки, строка ошибки, клавиатура
- * и нижний слот. Экран блокировки и экран создания кода отличаются только текстами, метками
- * для тестов и содержимым слотов — сама раскладка живёт здесь.
+ * Единый каркас всех экранов с кодом: замок, заголовок, подсказка, точки, строка ошибки,
+ * клавиатура и нижний слот. Экран блокировки и создание кода отличаются только текстами,
+ * метками для тестов и содержимым слотов — раскладка живёт здесь.
  *
- * `unlocking` — вход уже разрешён (код или отпечаток): четыре зелёные точки сходятся в одну,
- * на её месте появляется индикатор загрузки, пока экран готовит данные. Подписи нет.
+ * Слоты подсказки и футера зарезервированы по высоте всегда: показ/скрытие кнопки, спиннера
+ * или подсказки не сдвигает точки и клавиатуру — при создании, вводе и ожидании входа
+ * экран остаётся на месте.
+ *
+ * `unlocking` — вход уже разрешён (код или отпечаток): точки вспыхивают цветом ввода,
+ * перекрашиваются в success, сходятся в одну, и на её месте появляется индикатор загрузки,
+ * пока экран готовит данные. Подписи нет.
+ *
+ * `rejected` — введён неверный код: заполненные точки подсвечиваются error и плавно
+ * сбрасываются в пустой формат ввода; ввод на это время блокирует вызывающий.
  *
  * Системные отступы (`safeDrawingPadding`) навешивает вызывающий: у создания кода над клавиатурой
  * ещё есть кнопка «назад», которая должна стоять в тех же инсетах.
@@ -42,21 +49,23 @@ import ru.procoins.reborn.ui.theme.ProCoinsTheme
 @Composable
 fun PinScreenLayout(
     title: String,
-    subtitle: String,
     entered: Int,
     total: Int,
     error: String,
     onDigit: (String) -> Unit,
     onBackspace: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Подсказка под заголовком; у создания кода её нет. */
+    subtitle: String = "",
     dotsTag: String = "lock_pin_dots",
     errorTag: String = "lock_error",
     keypadPrefix: String = "lock",
     keypadEnabled: Boolean = true,
     unlocking: Boolean = false,
+    rejected: Boolean = false,
     titleTag: String? = null,
     leftSlot: (@Composable () -> Unit)? = null,
-    footer: @Composable ColumnScope.() -> Unit = {},
+    footer: @Composable () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -82,12 +91,21 @@ fun PinScreenLayout(
                 modifier = titleTag?.let { Modifier.testTag(it) } ?: Modifier,
             )
             Spacer(Modifier.height(dimensionResource(R.dimen.space_xs)))
-            Text(
-                text = subtitle,
-                style = AppType.supporting,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            // Высота слота подсказки постоянна: пустая подсказка не двигает точки и клавиатуру.
+            Box(
+                modifier = Modifier.height(dimensionResource(R.dimen.space_lg)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        style = AppType.supporting,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
+            }
 
             Spacer(Modifier.height(dimensionResource(R.dimen.space_xl)))
             Box(
@@ -98,7 +116,12 @@ fun PinScreenLayout(
                 if (unlocking) {
                     UnlockProgress(total = total, modifier = Modifier.testTag(dotsTag))
                 } else {
-                    PinDots(filled = entered, total = total, tag = dotsTag)
+                    PinDots(
+                        filled = entered,
+                        total = total,
+                        tag = dotsTag,
+                        rejected = rejected,
+                    )
                 }
             }
             Spacer(Modifier.height(dimensionResource(R.dimen.space_md)))
@@ -132,7 +155,16 @@ fun PinScreenLayout(
                 tagPrefix = keypadPrefix,
             )
 
-            footer()
+            Spacer(Modifier.height(dimensionResource(R.dimen.space_lg)))
+            // Фиксированный слот футера: кнопка/спиннер/пусто не меняют высоту раскладки.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dimensionResource(R.dimen.button_height)),
+                contentAlignment = Alignment.Center,
+            ) {
+                footer()
+            }
         }
     }
 }

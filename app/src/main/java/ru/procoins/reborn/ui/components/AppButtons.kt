@@ -6,11 +6,15 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -30,11 +34,9 @@ import ru.procoins.reborn.R
 import ru.procoins.reborn.ui.theme.AppType
 
 /**
- * Кнопки приложения: одна высота (`button_height`) и одно скругление (`button_corner`).
- *
- * M3 `Button`/`OutlinedButton` по умолчанию — «стадион» (`CircleShape`): при высоте 40 радиус
- * выходит 20, и рядом с полем (8) кнопка читается как отдельный элемент другой системы.
- * Форма задаётся здесь и только здесь — экран не передаёт `shape`.
+ * Кнопки приложения: одна высота (`button_height`) и Expressive-форма пилюли (`CircleShape`,
+ * `CornerFull` — как у M3 Expressive `Button`). Форма задаётся здесь и только здесь — экран
+ * не передаёт `shape`.
  *
  * Подпись — роль `cta` (12/16 Bold) с капсом на рендере: плотная строка держит кнопку.
  */
@@ -63,7 +65,7 @@ fun AppButton(
             onClick = onClick,
             modifier = modifier.height(dimensionResource(R.dimen.button_height)),
             enabled = enabled,
-            shape = RoundedCornerShape(dimensionResource(R.dimen.button_corner)),
+            shape = CircleShape,
             colors = colors,
             contentPadding = buttonContentPadding(),
         ) {
@@ -75,6 +77,46 @@ fun AppButton(
                 textStyle = textStyle,
             )
         }
+    }
+}
+
+/**
+ * Плавающая кнопка добавления: Expressive-форма приложения — 80 dp, r20, иконка 28;
+ * в узкой плавающей панели вкладок — компактный вариант 56/24. Иконка всегда «+».
+ */
+@Composable
+fun AppFab(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier.size(
+            dimensionResource(
+                if (compact) {
+                    R.dimen.floating_fab_size_compact
+                } else {
+                    R.dimen.floating_fab_size
+                }
+            )
+        ),
+        shape = RoundedCornerShape(dimensionResource(R.dimen.floating_corner)),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(
+                dimensionResource(
+                    if (compact) {
+                        R.dimen.floating_fab_icon_size_compact
+                    } else {
+                        R.dimen.floating_fab_icon_size
+                    }
+                )
+            ),
+        )
     }
 }
 
@@ -95,7 +137,7 @@ fun AppOutlinedButton(
             onClick = onClick,
             modifier = modifier.height(dimensionResource(R.dimen.button_height)),
             enabled = enabled,
-            shape = RoundedCornerShape(dimensionResource(R.dimen.button_corner)),
+            shape = CircleShape,
             colors = colors,
             border = border,
             contentPadding = buttonContentPadding(),

@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import ru.procoins.reborn.di.AppContainer
 
@@ -22,14 +21,6 @@ class ProCoinsApp : Application() {
         installDebugStrictMode()
         super.onCreate()
         container = AppContainer(this)
-
-        // Только лёгкое чтение настроек — никаких запросов к Room в onCreate.
-        scope.launch {
-            val hasSession = container.sessionRepository.currentSession() != null
-            if (hasSession && container.sessionRepository.autoSync.first()) {
-                container.autoSyncScheduler.setEnabled(true)
-            }
-        }
 
         warmUpCamera()
     }

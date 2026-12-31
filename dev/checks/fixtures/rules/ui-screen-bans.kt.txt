@@ -1,5 +1,5 @@
 // path: app/src/main/java/ru/procoins/reborn/ui/probe/ProbeScreen.kt
-// expect: hex-Color, inline-font, MaterialTheme.typography, inline-dp, coroutines, todo, text-literal, view-system, bang-bang, eagerly, thread-sleep
+// expect: hex-Color, inline-font, MaterialTheme.typography, inline-dp, coroutines, todo, text-literal, text-literal, text-literal, view-system, bang-bang, eagerly, statein-policy, thread-sleep, banned-nav, banned-nav
 package ru.procoins.reborn.ui.probe
 
 @Composable
@@ -11,8 +11,13 @@ fun ProbeScreen(state: StateFlow<String>, value: String?) {
     val text by state.collectAsState()
     // TODO: убрать
     Text("Привет")
+    Text(text = "Привет")
+    Icon(Icons.Filled.Add, contentDescription = "Добавить")
     val view = root.findViewById(42)
     val length = value!!.length
     val shared = flow.stateIn(scope, SharingStarted.Eagerly, 0)
     Thread.sleep(100)
+    NavigationBar {
+    }
+    DockedToolbar(expanded = false) {}
 }

@@ -16,6 +16,7 @@ import ru.procoins.reborn.domain.model.MonthKey
 import ru.procoins.reborn.ui.ComposeTestBase
 import ru.procoins.reborn.ui.model.DayGroupUi
 import ru.procoins.reborn.ui.model.UiText
+import ru.procoins.reborn.ui.model.calendarMonth
 import ru.procoins.reborn.ui.uiRow
 
 /** Операции: Loading/Error/Content, пустой месяц, поиск, фильтры, шторка и удаление. */
@@ -51,7 +52,6 @@ class TransactionsScreenTest : ComposeTestBase() {
     ) = TransactionsUiState.Content(
         month = month,
         groups = emptyList(),
-        count = 0,
         query = query,
         filter = filter,
         accountFilterName = accountFilterName,
@@ -71,14 +71,13 @@ class TransactionsScreenTest : ComposeTestBase() {
         selectedDate: String? = null,
     ) = emptyContent(viewMode = viewMode, selectedDate = selectedDate).copy(
         groups = listOf(day),
-        count = 1,
     )
 
     @Test
     fun loadingShowsIndicator() {
         content(TransactionsUiState.Loading)
         compose.onNodeWithTag("loading_indicator").assertIsDisplayed()
-        compose.onNodeWithText("ProCoins 2").assertIsDisplayed()
+        compose.onNodeWithText("GoPinkMoney").assertIsDisplayed()
     }
 
     @Test
@@ -93,8 +92,7 @@ class TransactionsScreenTest : ComposeTestBase() {
     @Test
     fun emptyMonthShowsSubtitleSearchFiltersAndHint() {
         content(emptyContent())
-        compose.onNodeWithText("ProCoins 2").assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.transactions_subtitle, 0, "октябрь 2026")).assertIsDisplayed()
+        compose.onNodeWithText("GoPinkMoney").assertIsDisplayed()
         compose.onNodeWithText(text(R.string.transactions_search_hint)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.transactions_filter_all)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.transactions_filter_expense)).assertIsDisplayed()
@@ -132,6 +130,22 @@ class TransactionsScreenTest : ComposeTestBase() {
         compose.waitForIdle()
         compose.onNodeWithText("24 октября").assertExists()
         compose.onNodeWithText("Кофе").assertExists()
+    }
+
+    @Test
+    fun calendarLargeDayUsesCompactCaptionText() {
+        val largeDay = day.copy(date = "2026-10-24", income = 189_000.0, expense = 0.0)
+        val groups = listOf(largeDay)
+        content(
+            emptyContent(viewMode = TransactionsViewMode.Calendar).copy(
+                groups = groups,
+                calendar = calendarMonth(month, groups),
+            )
+        )
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(
+            text(R.string.calendar_day_description, "24 октября", "189\u200aтыс₽", "0 ₽")
+        ).assertExists()
     }
 
     @Test

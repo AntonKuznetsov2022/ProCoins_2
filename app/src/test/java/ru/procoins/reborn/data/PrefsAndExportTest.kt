@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,9 +30,13 @@ import ru.procoins.reborn.data.local.db.AppDatabase
 import ru.procoins.reborn.data.prefs.AppLockStore
 import ru.procoins.reborn.data.prefs.ReceiptQuotaStore
 import ru.procoins.reborn.data.prefs.SessionStore
+import ru.procoins.reborn.data.prefs.deleteLegacyDataStore
+import ru.procoins.reborn.data.prefs.migrateLegacyDataStore
+import ru.procoins.reborn.domain.Fixtures
 import ru.procoins.reborn.domain.model.AppLockSettings
 import ru.procoins.reborn.domain.model.Dates
 import ru.procoins.reborn.domain.model.PinHasher
+import ru.procoins.reborn.domain.model.ReceiptQuota
 import ru.procoins.reborn.domain.model.ReceiptQuotaDay
 import ru.procoins.reborn.domain.model.Session
 import ru.procoins.reborn.domain.model.ThemeMode
@@ -43,7 +48,40 @@ class PrefsStoresTest {
     val temp = TemporaryFolder()
 
     @Test
-    fun `сессия, автосинк, тема и курсы сохраняются и очищаются`() = runTest {
+    fun `DataStore переезжает на новое имя, старый файл заменяет новый`() {
+        val dir = temp.newFolder("datastore")
+        val legacy = File(dir, "procoins_session.preferences_pb").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        File(dir, "gopinkmoney_session.preferences_pb").writeBytes(byteArrayOf(9))
+
+        migrateLegacyDataStore(dir, "procoins_session", "gopinkmoney_session")
+
+        assertFalse(legacy.exists())
+        assertArrayEquals(
+            byteArrayOf(1, 2, 3),
+            File(dir, "gopinkmoney_session.preferences_pb").readBytes(),
+        )
+        // Без старого файла новый остаётся как есть.
+        migrateLegacyDataStore(dir, "procoins_session", "gopinkmoney_session")
+        assertArrayEquals(
+            byteArrayOf(1, 2, 3),
+            File(dir, "gopinkmoney_session.preferences_pb").readBytes(),
+        )
+    }
+
+    @Test
+    fun `старый файл квоты удаляется, новый не трогается`() {
+        val dir = temp.newFolder("datastore")
+        val legacy = File(dir, "procoins_receipt_quota.preferences_pb").apply { writeBytes(byteArrayOf(1)) }
+        val current = File(dir, "gopinkmoney_receipt_quota.preferences_pb").apply { writeBytes(byteArrayOf(2)) }
+
+        deleteLegacyDataStore(dir, "procoins_receipt_quota")
+
+        assertFalse(legacy.exists())
+        assertArrayEquals(byteArrayOf(2), current.readBytes())
+    }
+
+    @Test
+    fun `сессия, тема и курсы сохраняются и очищаются`() = runTest {
         val data = PreferenceDataStoreFactory.create(
             scope = backgroundScope,
             produceFile = { File(temp.root, "session.preferences_pb") },
@@ -51,21 +89,27 @@ class PrefsStoresTest {
         val store = SessionStore(data)
 
         assertNull(store.currentSession())
-        assertEquals(true, store.autoSync.first())
         assertEquals(ThemeMode.System, store.themeMode.first())
         assertNull(store.lastSyncAt.first())
         assertNull(store.cachedRates())
+        assertNull(store.defaultAccountId.first())
 
-        val session = Session(uid = "u1", ssid = "ssid", sspc = "sspc", email = "u@example.com")
+        val token = Fixtures.jwt(4_102_444_800L, userId = "u1")
+        val session = Session(
+            userId = "u1",
+            email = "u@example.com",
+            token = token,
+            expiresAt = 4_102_444_800_000L,
+        )
         store.saveSession(session)
         assertEquals(session, store.currentSession())
         assertEquals(session, store.session.first())
         store.markSynced(123L)
         assertEquals(123L, store.lastSyncAt.first())
-        store.setAutoSync(false)
-        assertFalse(store.autoSync.first())
         store.setThemeMode(ThemeMode.Dark)
         assertEquals(ThemeMode.Dark, store.themeMode.first())
+        store.setDefaultAccountId("a2")
+        assertEquals("a2", store.defaultAccountId.first())
 
         store.saveRates(mapOf("usd" to 90.0, "EUR" to 100.0))
         val rates = store.cachedRates()
@@ -78,15 +122,19 @@ class PrefsStoresTest {
         assertNull(store.currentSession())
         assertNull(store.lastSyncAt.first())
         assertEquals(ThemeMode.Dark, store.themeMode.first())
-        assertFalse(store.autoSync.first())
+        assertNull(store.defaultAccountId.first())
+
+        store.setDefaultAccountId("a2")
+        store.setDefaultAccountId("")
+        assertNull(store.defaultAccountId.first())
 
         // Неполная сессия и неизвестное значение темы не ломают чтение.
-        store.saveSession(Session("", "ssid", "", "e"))
+        store.saveSession(Session("", "e", token, 4_102_444_800_000L))
         assertNull(store.currentSession())
         data.edit { it[stringPreferencesKey("theme_mode")] = "Unknown" }
         assertEquals(ThemeMode.System, store.themeMode.first())
 
-        // Битый или устаревший кэш курсов отбрасывается.
+        // Битый кэш курсов отбрасывается, устаревший остаётся доступным офлайн.
         data.edit {
             it[stringPreferencesKey("rates_json")] = "not-json"
             it[longPreferencesKey("rates_at")] = System.currentTimeMillis()
@@ -96,69 +144,52 @@ class PrefsStoresTest {
             it[stringPreferencesKey("rates_json")] = "{\"USD\":90.0}"
             it[longPreferencesKey("rates_at")] = System.currentTimeMillis() - 25 * 60 * 60 * 1000L
         }
-        assertNull(store.cachedRates())
+        assertEquals(90.0, store.cachedRates()?.get("USD") ?: 0.0, DELTA)
     }
 
     @Test
-    fun `квота чеков считает запросы, учитывает время сервера и сбрасывается в новые сутки`() = runTest {
+    fun `квота чеков хранит ответ сервера и сбрасывается в новые сутки`() = runTest {
         var now = Instant.parse("2026-10-26T12:00:00Z").toEpochMilli()
         val store = ReceiptQuotaStore(
             dataStore = PreferenceDataStoreFactory.create(
                 scope = backgroundScope,
                 produceFile = { File(temp.root, "quota.preferences_pb") },
             ),
-            limit = 2,
             clock = { now },
         )
 
         val initial = store.current()
-        assertEquals(2, initial.limit)
+        assertEquals(15, initial.limit)
         assertEquals(0, initial.used)
         assertFalse(initial.exhausted)
         assertEquals(ReceiptQuotaDay.resetsAt(Instant.ofEpochMilli(now)), initial.resetsAt)
         assertEquals(initial, store.observe().first())
 
-        store.recordFetch(null)
-        assertEquals(1, store.current().used)
-        assertEquals(Instant.ofEpochMilli(now), store.current().checkedAt)
+        val resetsAt = Instant.parse("2026-10-26T21:00:00Z")
+        store.save(
+            ReceiptQuota(
+                limit = 2,
+                used = 1,
+                resetsAt = resetsAt,
+                checkedAt = Instant.ofEpochMilli(now),
+            )
+        )
+        val saved = store.current()
+        assertEquals(2, saved.limit)
+        assertEquals(1, saved.used)
+        assertEquals(resetsAt, saved.resetsAt)
+        assertEquals(Instant.ofEpochMilli(now), saved.checkedAt)
+        assertFalse(saved.exhausted)
 
-        val server = Instant.parse("2026-10-26T11:00:00Z").toEpochMilli()
-        store.recordFetch(server)
-        assertEquals(2, store.current().used)
+        store.save(saved.copy(used = 2))
         assertTrue(store.current().exhausted)
-        assertEquals(Instant.ofEpochMilli(server), store.current().checkedAt)
-
-        // Устройство убежало вперёд, но поправка на сервер держит те же сутки.
-        now = Instant.parse("2026-10-26T15:00:00Z").toEpochMilli()
-        assertEquals(2, store.current().used)
 
         // Следующие сутки по Москве сбрасывают счётчик.
-        now = Instant.parse("2026-10-27T00:30:00Z").toEpochMilli()
+        now = Instant.parse("2026-10-26T21:30:00Z").toEpochMilli()
         val nextDay = store.current()
         assertEquals(0, nextDay.used)
         assertFalse(nextDay.exhausted)
-    }
-
-    @Test
-    fun `демо-квота не расходует лимит`() = runTest {
-        val store = ReceiptQuotaStore(
-            dataStore = PreferenceDataStoreFactory.create(
-                scope = backgroundScope,
-                produceFile = { File(temp.root, "demo-quota.preferences_pb") },
-            ),
-            limit = 1,
-            demo = true,
-            clock = { Instant.parse("2026-10-26T12:00:00Z").toEpochMilli() },
-        )
-
-        store.recordFetch(null)
-        store.recordFetch(Instant.parse("2026-10-26T12:00:00Z").toEpochMilli())
-
-        val quota = store.current()
-        assertEquals(0, quota.used)
-        assertTrue(quota.demo)
-        assertFalse(quota.exhausted)
-        assertFalse(quota.low)
+        assertEquals(ReceiptQuotaDay.resetsAt(Instant.ofEpochMilli(now)), nextDay.resetsAt)
     }
 
     @Test
@@ -226,10 +257,10 @@ class CsvExportTest {
     @Test
     fun `CSV сортирует операции, пересчитывает валюту и экранирует поля`() = runBlocking {
         session.rates = mapOf("USD" to 90.0)
+        db.accounts().upsert(listOf(accountEntity(id = "card", name = "Карта")))
         db.categories().upsert(
             listOf(
                 categoryEntity(id = "food", name = "Еда"),
-                categoryEntity(id = "card", name = "Карта", type = "purse"),
                 categoryEntity(id = "hidden", name = "Скрытая", status = 0),
             ),
         )

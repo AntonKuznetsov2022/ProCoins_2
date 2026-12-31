@@ -1,11 +1,15 @@
 package ru.procoins.reborn.domain.usecase
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -13,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.procoins.reborn.domain.model.Budget
 import ru.procoins.reborn.domain.model.Category
+import ru.procoins.reborn.domain.model.LedgerIcon
 import ru.procoins.reborn.domain.model.Money
 import ru.procoins.reborn.domain.model.MonthKey
 import ru.procoins.reborn.domain.model.Subcategory
@@ -45,6 +50,8 @@ data class LedgerSnapshot(
     val subcategories: List<Subcategory>,
     val rates: Map<String, Double>,
     val budgets: List<Budget> = emptyList(),
+    /** Глобальный справочник tb_icon: по нему рисуются иконки счетов и выбор в шторке. */
+    val icons: List<LedgerIcon> = emptyList(),
 )
 
 class LoadLedgerSnapshotUseCase(
@@ -54,6 +61,7 @@ class LoadLedgerSnapshotUseCase(
     suspend operator fun invoke(): LedgerSnapshot = coroutineScope {
         val transactions = async { ledger.transactionsSnapshot() }
         val categories = async { ledger.categoriesSnapshot() }
+        val icons = async { ledger.iconsSnapshot() }
         val subcategories = async { ledger.allSubcategories() }
         val budgets = async { ledger.budgetsSnapshot() }
         val rates = async { Money.completeRates(session.cachedRates()) }
@@ -63,6 +71,7 @@ class LoadLedgerSnapshotUseCase(
             subcategories = subcategories.await(),
             rates = rates.await(),
             budgets = budgets.await(),
+            icons = icons.await(),
         )
     }
 }
@@ -76,6 +85,21 @@ class LoadLedgerSnapshotUseCase(
  * себя, поэтому снимок не устаревает. Потребителей может быть несколько — загрузка одна
  * ([Mutex]), а ошибка загрузки не кэшируется: следующий вызов повторит попытку.
  */
+/**
+ * Свежий снимок после локальной правки. Экран, который показывает измененные данные,
+ * обновляет по нему состояние и вызывает [markApplied]; правка ждёт подтверждения, чтобы
+ * не закрыться раньше, чем данные на экране.
+ */
+class LocalSnapshot(
+    val snapshot: LedgerSnapshot,
+    val version: Long,
+    private val applied: CompletableDeferred<Unit>,
+) {
+    fun markApplied() {
+        applied.complete(Unit)
+    }
+}
+
 class LedgerSnapshotCache(
     private val load: suspend () -> LedgerSnapshot,
     changes: Flow<Unit>,
@@ -88,6 +112,22 @@ class LedgerSnapshotCache(
 
     /** Номер актуальной версии данных: эмитится при каждом изменении базы. */
     val version: StateFlow<Long> = _version.asStateFlow()
+
+    private val _localSnapshots = MutableSharedFlow<LocalSnapshot>()
+
+    /**
+     * Свежий снимок после локальной правки из экрана: доска получает его сразу, еще пока
+     * экран правки открыт, и не показывает старые значения первым кадром после возврата.
+     */
+    val localSnapshots: SharedFlow<LocalSnapshot> = _localSnapshots.asSharedFlow()
+
+    private val _accountEdits = MutableSharedFlow<Category>()
+
+    /**
+     * Изменённый счёт после правки. В отличие от [localSnapshots] не несёт весь снимок:
+     * доска обновляет одну плитку счёта и не перечитывает базу.
+     */
+    val accountEdits: SharedFlow<Category> = _accountEdits.asSharedFlow()
 
     @Volatile
     private var cached: LedgerSnapshot? = null
@@ -102,6 +142,31 @@ class LedgerSnapshotCache(
     fun invalidate() {
         cached = null
         _version.update { it + 1 }
+    }
+
+    /**
+     * Перечитывает базу после локальной записи и отдаёт новый снимок подписчикам
+     * [localSnapshots]. Вызывается экраном правки до возврата на предыдущий экран:
+     * к первому кадру после возврата данные уже актуальны.
+     */
+    suspend fun refreshLocal(): LedgerSnapshot {
+        invalidate()
+        val version = _version.value
+        val snapshot = get()
+        val applied = CompletableDeferred<Unit>()
+        val hasSubscribers = _localSnapshots.subscriptionCount.value > 0
+        _localSnapshots.emit(LocalSnapshot(snapshot, version, applied))
+        if (hasSubscribers) applied.await()
+        return snapshot
+    }
+
+    /**
+     * Отдаёт изменённый счёт доске без перечитки базы: правка одной плитки не платит за
+     * загрузку всех операций. Снимок сбрасывается — другие экраны перечитают его при заходе.
+     */
+    suspend fun publishAccountEdit(account: Category) {
+        invalidate()
+        _accountEdits.emit(account)
     }
 
     suspend fun get(): LedgerSnapshot {

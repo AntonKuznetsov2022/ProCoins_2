@@ -64,5 +64,15 @@
       "app/src/main/java/ru/procoins/reborn/ui/components/AppSearchField.kt": "defines AppSearchField - the single search pill (icon + BasicTextField)"
     },
     "msg": "search field assembled by hand -> use AppSearchField(value, onValueChange, placeholder)"
+  },
+  {
+    "id": "confirm-dialog-clone",
+    "kind": "fun",
+    "require": ["\\bAlertDialog\\s*\\(", "\\bdismissButton\\s*="],
+    "forbid": [],
+    "allow": {
+      "app/src/main/java/ru/procoins/reborn/ui/components/AppConfirmDialog.kt": "defines AppConfirmDialog - the single yes/no dialog (confirm + dismiss)"
+    },
+    "msg": "yes/no dialog assembled by hand -> use AppConfirmDialog(title, message, confirmLabel, onConfirm, onDismiss)"
   }
 ]

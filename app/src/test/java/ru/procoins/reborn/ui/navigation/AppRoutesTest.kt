@@ -58,6 +58,23 @@ class AppRoutesTest {
     }
 
     @Test
+    fun accountEditRouteBuildsIdAndArguments() {
+        assertEquals("account_edit/a1", AppRoutes.accountEdit("a1"))
+        assertEquals("account_edit/a%2Fb", AppRoutes.accountEdit("a/b"))
+        assertEquals("a1", AppRoutes.accountIdOf("a1"))
+        assertNull(AppRoutes.accountIdOf(" "))
+        assertNull(AppRoutes.accountIdOf(null))
+        assertEquals(
+            "account_edit/{${AppRoutes.ARG_ACCOUNT_ID}}",
+            AppRoutes.ACCOUNT_EDIT_PATTERN,
+        )
+        assertEquals(
+            listOf(AppRoutes.ARG_ACCOUNT_ID),
+            AppRoutes.accountEditArguments.map { it.name },
+        )
+    }
+
+    @Test
     fun formArgumentsMatchRoutePattern() {
         val names = AppRoutes.formArguments.map { it.name }
         assertEquals(

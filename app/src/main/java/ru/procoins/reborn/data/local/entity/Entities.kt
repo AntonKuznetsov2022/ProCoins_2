@@ -63,6 +63,8 @@ data class CategoryEntity(
     @ColumnInfo(name = "multicurrency") val multicurrency: String,
     @ColumnInfo(name = "data_up") val dataUp: String,
     val uid: String,
+    /** Серверный id записи tb_category; null — статья создана локально и ждёт push. */
+    @ColumnInfo(name = "server_id") val serverId: String? = null,
 )
 
 @Entity(tableName = "subcategories", indices = [Index("category_id")])

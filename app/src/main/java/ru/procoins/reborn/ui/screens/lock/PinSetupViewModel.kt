@@ -52,7 +52,7 @@ sealed interface PinSetupUiEffect : UiEffect {
 }
 
 /**
- * Создание кода: «Создайте код» (4 цифры) → «Повторите код» → опционально отпечаток.
+ * Создание кода: «Введите 4 цифры» → «Введите код ещё раз» → опционально отпечаток.
  * Кнопки «Далее» нет: четвёртая цифра сама переводит на следующий шаг.
  */
 class PinSetupViewModel(
@@ -112,10 +112,15 @@ class PinSetupViewModel(
         publish()
     }
 
+    /**
+     * Возврат на первый шаг очищает введённые цифры целиком: код набирается заново,
+     * без подсказки из прежнего ввода.
+     */
     private fun editCode() {
         if (saving) return
         step = PinSetupStep.Create
-        entered = pin
+        entered = ""
+        pin = ""
         error = null
         publish()
     }

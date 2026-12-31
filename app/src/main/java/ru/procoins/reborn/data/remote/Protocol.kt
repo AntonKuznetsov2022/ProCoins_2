@@ -18,7 +18,6 @@ import javax.crypto.spec.SecretKeySpec
 object Protocol {
 
     const val API_URL = "https://procoins.ru/ru/api/android/api.php"
-    const val RATES_URL = "https://procoins.ru/ru/api/currency/currency.json"
     const val VERS = "1.2.9"
 
     /** Полная дата «с начала времён» — заставляет сервер отдать всё. */
@@ -55,6 +54,7 @@ object Protocol {
         "percent_data_up",
         "budget_data_up",
         "tags_data_up",
+        "tags_link_data_up",
     )
 
     /** Значения настроек по умолчанию — как в приложении (ItemSettings). */
@@ -111,6 +111,10 @@ object Protocol {
         return Base64.getEncoder().encodeToString(mac.doFinal(data.toByteArray()))
     }
 
+    /**
+     * Тело входа легаси-протокола. Приложение входит через PocketBase, а метод оставлен
+     * как test seam для сверки контракта и покрыт `ProtocolTest`.
+     */
     fun loginBody(email: String, password: String): JSONObject {
         val body = JSONObject()
             .put("tag", TAG_LOGIN)

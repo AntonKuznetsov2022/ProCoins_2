@@ -35,7 +35,7 @@
    `SettingsErrorPreview` (Light/Dark) по правилам: строки из `strings.xml` (нет,
    `UiText.Res(R.string.error_network)`), тема `ProCoinsTheme`, превью в файле экрана.
    Рендер: `compose-render render --filter "SettingsErrorPreview"` → 2 PNG.
-6. **Проверка — ATF.** `compose-render check a11y --filter "Settings"` → **0 ERROR**;
+6. **Проверка — ATF.** `compose-preview check a11y --filter "Settings"` → **0 ERROR**;
    2 WARNING `DuplicateSpeakableTextCheck` у Content-превью — известный бэклог (п. 3
    объяснения аудита, не в этой итерации). Новые Error-превью чистые.
 7. **Гейты.** `checkRules` — 0; `testDebugUnitTest` — зелёный; `checkCoverage` — domain
@@ -52,7 +52,7 @@
     #   открыть dev/skills/procoins-html-mockup/prototype/index.html
     # рендер и ATF
     compose-render render --filter "SettingsErrorPreview"
-    compose-render check a11y --filter "Settings"
+    compose-preview check a11y --filter "Settings"
     # гейты
     dev/tools/quick-check.sh
     ./gradlew :app:testDebugUnitTest :app:checkCoverage checkRules :app:lintDebug

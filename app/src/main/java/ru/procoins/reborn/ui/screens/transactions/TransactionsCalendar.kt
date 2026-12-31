@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +62,7 @@ fun TransactionsCalendar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_xs)),
+            horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.calendar_day_gap)),
         ) {
             weekdays.forEach { label ->
                 Text(
@@ -73,7 +78,7 @@ fun TransactionsCalendar(
         calendar.weeks.forEach { week ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.space_xs)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.calendar_day_gap)),
             ) {
                 week.days.forEach { day ->
                     if (day == null) {
@@ -123,6 +128,10 @@ private fun CalendarDayCell(
         calendarAmount(day.expense, thousands, millions)
     }
     val description = stringResource(R.string.calendar_day_description, dayTitle(day.date), incomeText, expenseText)
+    // Обычно суммы помещаются в caption 10/12. Если нет (очень крупная сумма или крупный
+    // шрифт), вместо обрезанного текста показываем цветные точки; полные суммы остаются
+    // в contentDescription и в шторке дня.
+    var compact by remember(day.date, incomeText, expenseText) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .height(dimensionResource(R.dimen.calendar_day_height))
@@ -140,6 +149,8 @@ private fun CalendarDayCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
+                    start = dimensionResource(R.dimen.calendar_day_padding_horizontal),
+                    end = dimensionResource(R.dimen.calendar_day_padding_horizontal),
                     top = dimensionResource(R.dimen.space_sm),
                     bottom = dimensionResource(R.dimen.space_xs),
                 ),
@@ -152,26 +163,58 @@ private fun CalendarDayCell(
                 maxLines = 1,
             )
             Spacer(Modifier.height(dimensionResource(R.dimen.space_xs)))
-            if (day.hasAmounts) {
-                AmountLine(incomeText, day.income, MaterialTheme.appColors.success)
-                AmountLine(expenseText, day.expense, scheme.error)
-            } else {
-                // Пустой день: вместо двух одинаковых нулей одна приглушённая сумма.
-                AmountLine(incomeText, day.income, MaterialTheme.appColors.success)
+            when {
+                compact -> AmountMarks(income = day.income, expense = day.expense)
+                day.hasAmounts -> {
+                    AmountLine(incomeText, day.income, MaterialTheme.appColors.success) { compact = true }
+                    AmountLine(expenseText, day.expense, scheme.error) { compact = true }
+                }
+                else -> {
+                    // Пустой день: вместо двух одинаковых нулей одна приглушённая сумма.
+                    AmountLine(incomeText, day.income, MaterialTheme.appColors.success) { compact = true }
+                }
             }
         }
     }
 }
 @Composable
-private fun AmountLine(text: String, amount: Double, color: Color) {
+private fun AmountLine(text: String, amount: Double, color: Color, onOverflow: () -> Unit) {
     Text(
         text = text,
-        // Regular S6 без трекинга: компактные суммы с «тыс₽»/«млн₽» помещаются в клетку.
-        style = AppType.supporting,
+        // S6-small (caption 10/12): плотная мета клетки календаря; «189 тыс₽» помещается
+        // в семь колонок на 360dp. Новый кегль не заводится — это существующий слот AppType.
+        style = AppType.caption,
         // Нули приглушены ролью outline: им не нужно спорить с числами и рамкой клетки.
         color = if (amount > 0.0) color else MaterialTheme.colorScheme.outline,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
+        onTextLayout = { result -> if (result.hasVisualOverflow) onOverflow() },
     )
+}
+
+@Composable
+private fun AmountMarks(income: Double, expense: Double) {
+    if (income <= 0.0 && expense <= 0.0) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.calendar_day_mark_gap)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (income > 0.0) {
+            Box(
+                Modifier
+                    .size(dimensionResource(R.dimen.calendar_day_mark_size))
+                    .clip(CircleShape)
+                    .background(MaterialTheme.appColors.success)
+            )
+        }
+        if (expense > 0.0) {
+            Box(
+                Modifier
+                    .size(dimensionResource(R.dimen.calendar_day_mark_size))
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error)
+            )
+        }
+    }
 }

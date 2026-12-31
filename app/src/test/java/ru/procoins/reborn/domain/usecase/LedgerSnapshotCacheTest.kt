@@ -1,11 +1,14 @@
 package ru.procoins.reborn.domain.usecase
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,6 +52,23 @@ class LedgerSnapshotCacheTest {
 
         assertEquals(2, loads)
         assertEquals(2.0, reloaded.rates.getValue("RUB"), 0.0)
+        assertEquals(1L, cache.version.value)
+    }
+
+    @Test
+    fun `refreshLocal отдаёт свежий снимок подписчикам до возврата на экран`() = runBlocking {
+        var loads = 0
+        val cache = cache(load = { snapshot(++loads) })
+        cache.get()
+        val received = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.localSnapshots.first().also { it.markApplied() }
+        }
+
+        val fresh = cache.refreshLocal()
+
+        assertSame(fresh, received.await().snapshot)
+        assertEquals(2, loads)
+        assertEquals(2.0, fresh.rates.getValue("RUB"), 0.0)
         assertEquals(1L, cache.version.value)
     }
 

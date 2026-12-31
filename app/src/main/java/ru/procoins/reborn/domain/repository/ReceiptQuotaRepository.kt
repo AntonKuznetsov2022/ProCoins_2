@@ -1,24 +1,27 @@
 package ru.procoins.reborn.domain.repository
 
 import kotlinx.coroutines.flow.Flow
+import ru.procoins.reborn.domain.model.ApiResult
 import ru.procoins.reborn.domain.model.ReceiptQuota
 
 /**
- * Счётчик суточного лимита проверок чека.
- *
- * Отдельный порт, потому что лимит — свойство провайдера, а не формы разнесения покупки:
- * источник чеков проверяет остаток перед запросом, а экран настроек только показывает его.
+ * Последняя известная суточная квота проверок чека. Лимит и остаток приходят с сервера
+ * отдельным запросом `GET /v2/receipts/quota`; приложение хранит их только как подсказку
+ * для экрана настроек и не блокирует запросы по локальному счётчику.
  */
 interface ReceiptQuotaRepository {
 
-    /** Текущая квота; обновляется сама при смене суток. */
+    /** Текущая подсказка о квоте; обновляется после ответа сервера и при смене суток. */
     fun observe(): Flow<ReceiptQuota>
 
     suspend fun current(): ReceiptQuota
 
-    /**
-     * Учитывает состоявшийся запрос к провайдеру.
-     * [serverTimeMillis] — `Date` из ответа API; `null`, если заголовка не было.
-     */
-    suspend fun recordFetch(serverTimeMillis: Long?)
+    /** Сохраняет квоту, которую вернул отдельный запрос квоты. */
+    suspend fun save(quota: ReceiptQuota)
+}
+
+/** Сетевой источник квоты: отдельный запрос к серверу не расходует попытки. */
+interface ReceiptQuotaSource {
+
+    suspend fun fetch(): ApiResult<ReceiptQuota>
 }

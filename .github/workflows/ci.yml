@@ -1,6 +1,6 @@
-# Автопроверка ProCoins 2 (dev/AGENTS.md §10).
+# Автопроверка GoPinkMoney (dev/AGENTS.md §10).
 # На каждый PR и push в main: правила, тесты, линт, ATF-доступность, гейты §9/§10
-# (бюджет change-set, мёртвые проверки, дубли UI, копипаст) и release-сборка с R8.
+# (бюджет change-set, мёртвые проверки, stdlib, мёртвый код, дубли UI, копипаст) и release-сборка с R8.
 name: CI
 
 on:
@@ -65,6 +65,18 @@ jobs:
           mkdir -p build/reports
           ./gradlew deadChecks -PdeadChecksFailOnHits --stacktrace --console=plain 2>&1 | tee build/reports/dead-checks.txt
 
+      - name: Stdlib вместо самописного (§9)
+        shell: bash
+        run: |
+          mkdir -p build/reports
+          ./gradlew stdlibAudit -PstdlibFailOnHits --stacktrace --console=plain 2>&1 | tee build/reports/stdlib-audit.txt
+
+      - name: Мёртвый код (§9)
+        shell: bash
+        run: |
+          mkdir -p build/reports
+          ./gradlew deadCodeAudit -PdeadCodeFailOnHits --stacktrace --console=plain 2>&1 | tee build/reports/dead-code.txt
+
       - name: Дубли UI
         shell: bash
         run: |
@@ -103,6 +115,8 @@ jobs:
             app/build/reports/lint-results-debug.*
             build/reports/change-budget.txt
             build/reports/dead-checks.txt
+            build/reports/stdlib-audit.txt
+            build/reports/dead-code.txt
             build/reports/scan-ui-duplication.txt
             build/reports/cpd-audit.txt
             build/reports/cpd

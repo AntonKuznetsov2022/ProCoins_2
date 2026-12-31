@@ -1,0 +1,7 @@
+// path: app/src/main/java/ru/procoins/reborn/data/local/entity/ProbeEntity.kt
+// Поле entity без чтения в коде — кандидат «FP? dto/entity», не гейт: колонку пишет Room.
+package ru.procoins.reborn.data.local.entity
+
+data class ProbeEntity(
+    val orphanColumn: String,
+)

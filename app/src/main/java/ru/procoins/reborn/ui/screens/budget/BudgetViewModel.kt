@@ -34,6 +34,7 @@ sealed interface BudgetUiState {
 
 sealed interface BudgetUiEvent {
     data object Retry : BudgetUiEvent
+    data class MonthSelected(val month: MonthKey) : BudgetUiEvent
     data object PreviousMonth : BudgetUiEvent
     data object NextMonth : BudgetUiEvent
 }
@@ -43,7 +44,7 @@ sealed interface BudgetUiEvent {
  * пока экран виден: переключение вкладок не должно тратить кадр на скрытый экран.
  *
  * Выбранный месяц живёт в [selectedMonth]; смена месяца отменяет предыдущий расчёт через
- * `collectLatest`, поэтому быстрые нажатия стрелок не дают гонки состояний.
+ * `collectLatest`, поэтому быстрые свайпы по ленте не дают гонки состояний.
  */
 class BudgetViewModel(
     private val snapshotCache: LedgerSnapshotCache,
@@ -79,6 +80,7 @@ class BudgetViewModel(
     fun handleEvent(event: BudgetUiEvent) {
         when (event) {
             BudgetUiEvent.Retry -> viewModelScope.launch { reload(selectedMonth.value) }
+            is BudgetUiEvent.MonthSelected -> selectedMonth.value = event.month
             BudgetUiEvent.PreviousMonth -> selectedMonth.value = selectedMonth.value.previous()
             BudgetUiEvent.NextMonth -> selectedMonth.value = selectedMonth.value.next()
         }

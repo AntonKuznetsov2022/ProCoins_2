@@ -59,6 +59,42 @@ class ProtocolTest {
         assertEquals("2026-10-01", body.getString("transaction_data_up"))
         assertEquals("2000-01-01", body.getString("category_data_up"))
         assertEquals("RUB", body.getJSONObject("settings").getString("currency"))
+        // Курсор связей меток должен уходить в каждом sync-запросе: без него сервер не отдаёт
+        // метки на другие устройства, и они выглядят потерянными.
+        Protocol.LOGIN_DATE_FIELDS.forEach { field ->
+            assertTrue("нет курсора $field", body.has(field))
+        }
+        assertEquals("2000-01-01", body.getString("tags_link_data_up"))
+    }
+
+    @Test
+    fun `sync-запрос передаёт курсор связей меток`() {
+        val body = Protocol.syncBody(
+            "42",
+            "ssid-1",
+            "sspc-1",
+            mapOf("tags_link_data_up" to "2026-12-24"),
+        )
+
+        assertEquals("2026-12-24", body.getString("tags_link_data_up"))
+    }
+
+    @Test
+    fun `связь метки без STATUS считается активной`() {
+        // Сервер procoins.ru не присылает STATUS у tags_link; без значения по умолчанию
+        // метки на другом устройстве выглядели бы снятыми.
+        val link = RemoteMappers.tagLink(
+            JSONObject()
+                .put("ID", "l1")
+                .put("ID_OPERATION", "t1")
+                .put("ID_TAG", "g1")
+                .put("DATA_UP", "2026-12-24 10:00:00")
+                .put("UID", "5188")
+        )
+
+        assertEquals("l1", link.id)
+        assertEquals("t1", link.operationId)
+        assertEquals(1, link.status)
     }
 
     @Test

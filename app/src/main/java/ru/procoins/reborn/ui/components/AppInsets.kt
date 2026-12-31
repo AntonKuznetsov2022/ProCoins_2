@@ -19,6 +19,13 @@ import ru.procoins.reborn.R
 val LocalSnackbarBottomPadding = compositionLocalOf { 0.dp }
 
 /**
+ * Для формы входа: центр блока должен совпадать с центром экрана, а не области под шапкой.
+ * Добавляется к нижнему отступу после PaddingValues scaffold; на экране без шапки — ноль.
+ */
+fun fullScreenCenterOffset(inner: PaddingValues): Dp =
+    (inner.calculateTopPadding() - inner.calculateBottomPadding()).coerceAtLeast(0.dp)
+
+/**
  * Единые контентные инсеты экрана: системные бары из `Scaffold` + продуктовые поля.
  * Список скроллится под барами, а содержимое остаётся читаемым — без хардкода высот баров.
  *
@@ -53,4 +60,25 @@ fun tabContentPadding(inner: PaddingValues): PaddingValues = appContentPadding(
     inner = inner,
     top = dimensionResource(R.dimen.screen_padding_top),
     bottom = dimensionResource(R.dimen.screen_padding_bottom_fab),
+)
+
+/** Верхний отступ фиксированной шапки вкладки: системный верх + продуктовый отступ. */
+@Composable
+fun tabHeaderTopPadding(inner: PaddingValues): Dp =
+    inner.calculateTopPadding() + dimensionResource(R.dimen.screen_padding_top)
+
+/**
+ * Отступы страницы месяца под фиксированной шапкой вкладки: поля экрана, [top]-зазор и
+ * нижний запас под плавающий тулбар. Верх системных баров уже занят шапкой.
+ */
+@Composable
+fun tabPagePadding(
+    inner: PaddingValues,
+    top: Dp,
+    horizontal: Dp = dimensionResource(R.dimen.screen_padding_horizontal),
+): PaddingValues = PaddingValues(
+    start = horizontal,
+    end = horizontal,
+    top = top,
+    bottom = inner.calculateBottomPadding() + dimensionResource(R.dimen.screen_padding_bottom_fab),
 )

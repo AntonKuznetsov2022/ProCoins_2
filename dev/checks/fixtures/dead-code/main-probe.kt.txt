@@ -1,0 +1,19 @@
+// path: app/src/main/java/ru/procoins/reborn/domain/probe/Probe.kt
+// gate: orphanHelper, undocumentedHelper
+package ru.procoins.reborn.domain.probe
+
+class ProbeActivity : Activity() {
+    override fun onResume() {
+        usedTwice()
+        usedTwice()
+    }
+}
+
+fun orphanHelper(): Int = 1
+
+fun undocumentedHelper(): Int = 2
+
+/** Готовый домен без экрана — test seam. */
+fun documentedSeam(): Int = 3
+
+fun usedTwice(): Int = 4
